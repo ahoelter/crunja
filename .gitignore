@@ -1,0 +1,17 @@
+# Environments
+.venv/
+
+# Build output
+dist/
+build/
+*.egg-info/
+docs/_build/
+
+# Simulation output
+output/
+
+# Python and tool caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
