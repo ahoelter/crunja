@@ -16,7 +16,7 @@ import jax.numpy as jnp
 
 from crunja.geometry import Grid
 
-__all__ = ["FieldSpec", "Params", "Rhs", "State", "zeros_state"]
+__all__ = ["FieldSpec", "Params", "RHS", "State", "zeros_state"]
 
 type State = dict[str, jax.Array]
 """The fields that change in time, by name, each of shape ``grid.n``."""
@@ -24,7 +24,7 @@ type State = dict[str, jax.Array]
 type Params = dict[str, jax.Array]
 """Arrays the equations take as input, such as material fields; differentiable."""
 
-type Rhs = Callable[[State, Params, jax.Array], State]
+type RHS = Callable[[State, Params, jax.Array], State]
 """Right-hand side ``(state, params, t)`` -> time derivative of every field."""
 
 
