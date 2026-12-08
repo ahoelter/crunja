@@ -61,4 +61,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
-markers = ["slow: long-running tests, such as convergence studies and examples"]
+markers = [
+    "slow: long-running tests, such as convergence studies and examples",
+    "requires_x64: runs only when JAX's 64-bit switch is on (JAX_ENABLE_X64=1)",
+]
