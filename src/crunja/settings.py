@@ -25,7 +25,7 @@ import numpy as np
 __all__ = [
     "BlockSpec",
     "Geometry",
-    "IoSettings",
+    "IOSettings",
     "Material",
     "Settings",
     "SettingsError",
@@ -176,7 +176,7 @@ class TimeSettings:
 
 
 @dataclass(frozen=True)
-class IoSettings:
+class IOSettings:
     """Where and what a run writes.
 
     Attributes
@@ -226,7 +226,7 @@ class Settings:
         The ``[time]`` section.
     initial_condition : BlockSpec
         The ``[initial_condition]`` section.
-    io : IoSettings
+    io : IOSettings
         The ``[io]`` section.
     resolved : Mapping[str, Any]
         All of the above as a JSON-serialisable mapping in the layout of the
@@ -246,7 +246,7 @@ class Settings:
     filter_every: tuple[int, int, int]
     time: TimeSettings
     initial_condition: BlockSpec
-    io: IoSettings
+    io: IOSettings
     resolved: Mapping[str, Any]
 
 
@@ -591,7 +591,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
     overwrite = table.take("overwrite", True)
     if not isinstance(overwrite, bool):
         _fail(table.where("overwrite"), f"must be true or false, not {overwrite!r}")
-    io = IoSettings(
+    io = IOSettings(
         format=io_format,
         directory=directory,
         snapshot_every=snapshot_every,
