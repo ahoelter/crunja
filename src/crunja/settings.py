@@ -220,7 +220,8 @@ class Settings:
         The ``[filter]`` section without ``every``; None if there is none.
     filter_every : tuple of int
         Steps between two filter applications per direction; 0 turns the filter
-        off in that direction.
+        off in that direction. A single value in the settings applies to all
+        three directions.
     time : TimeSettings
         The ``[time]`` section.
     initial_condition : BlockSpec
@@ -328,6 +329,19 @@ def _float_triple(value: Any, where: str) -> tuple[float, float, float]:
     if x is None or y is None or z is None:
         _fail(where, f"must be three finite numbers, not {value!r}")
     return (x, y, z)
+
+
+def _filter_every(value: Any) -> tuple[int, int, int]:
+    """Read ``filter.every``: one interval for all directions, or one per direction."""
+    values = value if isinstance(value, tuple) else (value, value, value)
+    if len(values) != 3 or any(
+        isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in values
+    ):
+        _fail(
+            "filter.every",
+            f"must be an integer >= 0 or three of them, not {value!r}",
+        )
+    return (values[0], values[1], values[2])
 
 
 class _Table:
@@ -542,7 +556,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         filter_ = _block(data, "filter", taken="every")
         every = _section(data, "filter").get("every")
         if every is not None:
-            filter_every = _int_triple(every, "filter.every", 0)
+            filter_every = _filter_every(every)
 
     table = _Table(data, "time", ("steps", "cfl", "dt"))
     steps = _integer(table.take("steps"), table.where("steps"), 1)

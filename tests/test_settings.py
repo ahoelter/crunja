@@ -335,6 +335,9 @@ def test_missing_key_is_named(minimal_settings, section, key):
         ("material", "rho0", 10**400),
         ("time", "cfl", float("inf")),
         ("filter", "every", [1, 1]),
+        ("filter", "every", -1),
+        ("filter", "every", 1.0),
+        ("filter", "every", True),
         ("material", "rho0", "1.2"),
         ("equations", "name", 3),
     ],
@@ -390,6 +393,16 @@ def test_filter_every_is_taken_out_of_the_options(minimal_settings):
     assert s.filter_every == (2, 0, 1)
     assert s.filter is not None and "every" not in s.filter.options
     assert "name" not in s.filter.options and s.filter.options["alpha"] == 0.0
+
+
+@pytest.mark.parametrize(("every", "expected"), [(2, (2, 2, 2)), (0, (0, 0, 0))])
+def test_filter_every_as_one_value_applies_to_all_directions(
+    minimal_settings, every, expected
+):
+    minimal_settings["filter"]["every"] = every
+    s = load_settings(minimal_settings)
+    assert s.filter_every == expected
+    assert s.resolved["filter"]["every"] == expected
 
 
 # --- immutable and serialisable
