@@ -115,7 +115,7 @@ class BlockSpec:
 
 @dataclass(frozen=True)
 class Geometry:
-    """A box ``[x0, x1]`` with ``n`` grid points per direction.
+    """A box with corners ``x0`` and ``x1`` and ``n`` grid points per direction.
 
     Attributes
     ----------
