@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import subprocess
 import sys
@@ -134,6 +135,38 @@ def test_grid_refuses_invalid_entries(n, x_min, x_max, match):
 def test_grid_error_names_the_direction():
     with pytest.raises(ValueError, match=r"greater than x_min in x2: 0\.0 <= 0\.0$"):
         Grid((16, 8, 4), (0, 0, 0), (1, 0, 1), np.dtype(np.float32))
+
+
+@pytest.mark.parametrize(
+    ("n", "active"),
+    [
+        ((16, 8, 4), (True, True, True)),
+        ((16, 8, 1), (True, True, False)),
+        ((1, 8, 1), (False, True, False)),
+        ((1, 1, 1), (False, False, False)),
+    ],
+)
+def test_active_axes_have_more_than_one_point(n, active):
+    grid = Grid(n, UNIT_CUBE.x_min, UNIT_CUBE.x_max, np.float32)
+    assert grid.active == active and all(type(a) is bool for a in grid.active)
+
+
+def test_active_is_not_a_field():
+    # Derived from n, so equality, hash and the constructor stay as they are.
+    grid = make_grid(UNIT_CUBE, np.float32)
+    assert "active" not in {f.name for f in dataclasses.fields(grid)}
+    assert hash(grid) == hash(make_grid(UNIT_CUBE, np.float32))
+
+
+def test_active_selects_code_under_jit():
+    def shift(grid: Grid, f: jax.Array) -> jax.Array:
+        return f + 1 if grid.active[2] else f - 1
+
+    compiled = jax.jit(shift, static_argnums=0)
+    f = jnp.zeros(())
+    assert compiled(make_grid(UNIT_CUBE, np.float32), f) == 1
+    flat = Geometry((16, 8, 1), UNIT_CUBE.x_min, UNIT_CUBE.x_max)
+    assert compiled(make_grid(flat, np.float32), f) == -1
 
 
 def test_coordinates_inside_jit(precision):
