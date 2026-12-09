@@ -6,13 +6,13 @@ from crunja.geometry import make_grid
 from crunja.settings import Geometry, apply_precision
 from crunja.state import FieldSpec, zeros_state
 
-GEOMETRY = Geometry(n=(16, 8, 4), x0=(0.0, 0.0, 0.0), x1=(1.0, 1.0, 1.0))
+GEOMETRY = Geometry(n=(16, 8, 4), x_min=(0.0, 0.0, 0.0), x_max=(1.0, 1.0, 1.0))
 
 FIELDS = (
     FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa"),
-    FieldSpec("velocity_x", (0.0, 0.0, 0.0), "m/s"),
-    FieldSpec("velocity_y", (0.0, 0.0, 0.0), "m/s"),
-    FieldSpec("velocity_z", (0.0, 0.0, 0.0), "m/s"),
+    FieldSpec("velocity_1", (0.0, 0.0, 0.0), "m/s"),
+    FieldSpec("velocity_2", (0.0, 0.0, 0.0), "m/s"),
+    FieldSpec("velocity_3", (0.0, 0.0, 0.0), "m/s"),
 )
 
 
@@ -38,7 +38,7 @@ def test_state_is_a_pytree_with_one_leaf_per_field(precision):
 
 def test_zeros_state_refuses_duplicate_names():
     grid = make_grid(GEOMETRY, np.dtype(np.float32))
-    with pytest.raises(ValueError, match="more than once: pressure, velocity_x$"):
+    with pytest.raises(ValueError, match="more than once: pressure, velocity_1$"):
         zeros_state(grid, (*FIELDS, FIELDS[1], FIELDS[0], FIELDS[1]))
 
 
@@ -54,9 +54,9 @@ def test_field_spec_is_frozen_and_hashable():
 
 
 def test_field_spec_position_is_stored_as_floats():
-    spec = FieldSpec("velocity_x", [0.5, 0, np.float32(0)], "m/s")
+    spec = FieldSpec("velocity_1", [0.5, 0, np.float32(0)], "m/s")
     assert spec.position == (0.5, 0.0, 0.0) and type(spec.position[1]) is float
-    assert hash(spec) == hash(FieldSpec("velocity_x", (0.5, 0.0, 0.0), "m/s"))
+    assert hash(spec) == hash(FieldSpec("velocity_1", (0.5, 0.0, 0.0), "m/s"))
 
 
 @pytest.mark.parametrize(

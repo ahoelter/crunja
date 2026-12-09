@@ -31,8 +31,8 @@ gamma = 1.4
 
 [geometry]
 n = [16, 16, 16]
-x0 = [0.0, 0.0, 0.0]
-x1 = [1.0, 1.0, 1.0]
+x_min = [0.0, 0.0, 0.0]
+x_max = [1.0, 1.0, 1.0]
 
 [discretisation]
 diff = "explicit_o6"
@@ -102,7 +102,7 @@ def test_defaults(minimal_settings):
 def test_values_are_read(minimal_settings):
     s = load_settings(minimal_settings)
     assert s.equations.name == "linear_acoustic_p_u"
-    assert (s.geometry.n, s.geometry.x0, s.geometry.x1) == (
+    assert (s.geometry.n, s.geometry.x_min, s.geometry.x_max) == (
         (16, 16, 16),
         (0.0, 0.0, 0.0),
         (1.0, 1.0, 1.0),
@@ -272,9 +272,19 @@ def test_keys_must_be_strings(minimal_settings):
         load_settings(minimal_settings)
 
 
+@pytest.mark.parametrize(("old", "new"), [("x0", "x_min"), ("x1", "x_max")])
+def test_old_corner_keys_are_unknown(minimal_settings, old, new):
+    minimal_settings["geometry"][old] = minimal_settings["geometry"].pop(new)
+    with pytest.raises(
+        SettingsError,
+        match=rf"^geometry\.{old}: unknown key; known keys: n, x_min, x_max$",
+    ):
+        load_settings(minimal_settings)
+
+
 def test_geometry_error_names_the_direction(minimal_settings):
-    minimal_settings["geometry"]["x1"] = [1.0, 0.0, 1.0]
-    with pytest.raises(SettingsError, match=r"geometry\.x1: .* in y"):
+    minimal_settings["geometry"]["x_max"] = [1.0, 0.0, 1.0]
+    with pytest.raises(SettingsError, match=r"geometry\.x_max: .* in x2"):
         load_settings(minimal_settings)
 
 
@@ -295,7 +305,7 @@ def test_missing_section_is_named(minimal_settings, section):
     ("section", "key"),
     [
         ("geometry", "n"),
-        ("geometry", "x1"),
+        ("geometry", "x_max"),
         ("discretisation", "diff"),
         ("time", "steps"),
         ("equations", "name"),
@@ -320,8 +330,8 @@ def test_missing_key_is_named(minimal_settings, section, key):
         ("geometry", "n", [8, 8]),
         ("geometry", "n", [8.0, 8, 8]),
         ("geometry", "n", [True, 8, 8]),
-        ("geometry", "x1", [1.0, 0.0, 1.0]),
-        ("geometry", "x0", "zero"),
+        ("geometry", "x_max", [1.0, 0.0, 1.0]),
+        ("geometry", "x_min", "zero"),
         ("discretisation", "precision", "half"),
         ("discretisation", "diff", ""),
         ("filter", "every", [1, -1, 1]),
@@ -330,8 +340,8 @@ def test_missing_key_is_named(minimal_settings, section, key):
         ("io", "fields", []),
         ("io", "fields", "pressure"),
         ("io", "fields", ["pressure", "pressure"]),
-        ("geometry", "x0", [float("nan"), 0.0, 0.0]),
-        ("geometry", "x1", [10**400, 1.0, 1.0]),
+        ("geometry", "x_min", [float("nan"), 0.0, 0.0]),
+        ("geometry", "x_max", [10**400, 1.0, 1.0]),
         ("material", "rho0", 10**400),
         ("time", "cfl", float("inf")),
         ("filter", "every", [1, 1]),

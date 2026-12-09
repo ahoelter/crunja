@@ -1,9 +1,10 @@
 """Uniform Cartesian grid of a periodic box.
 
-The grid has ``n`` points per direction in the box ``[x0, x1)``. The spacing is
-``dx = (x1 - x0) / n``: the end point ``x1`` is not a grid point, because in a
-periodic box it is the same point as ``x0``. This follows CRUNA
-(``geometry/grid_transform.f90``).
+The grid has ``n`` points per direction in the box ``[x_min, x_max)``. The
+spacing is ``dx = (x_max - x_min) / n``: the end point ``x_max`` is not a grid
+point, because in a periodic box it is the same point as ``x_min``. This follows
+CRUNA (``geometry/grid_transform.f90``). The directions are ``x1``, ``x2`` and
+``x3``, the array axes 0, 1 and 2.
 """
 
 import math
@@ -15,7 +16,7 @@ import jax.numpy as jnp
 import numpy as np
 from numpy.typing import DTypeLike
 
-from crunja.settings import Geometry
+from crunja.settings import AXES, Geometry
 
 __all__ = ["Grid", "coordinates", "make_grid"]
 
@@ -26,19 +27,19 @@ _FLOAT_TYPES = (np.dtype(np.float32), np.dtype(np.float64))
 class Grid:
     """A uniform grid; hashable, so it can be a static argument of ``jax.jit``.
 
-    Made with :func:`make_grid`, or directly as ``Grid(n, x0, x1, dtype)``; the
+    Made with :func:`make_grid`, or directly as ``Grid(n, x_min, x_max, dtype)``; the
     entries are converted to tuples of Python numbers and checked, and ``dx`` is
     computed from them.
 
     Attributes
     ----------
     n : tuple of int
-        Number of grid points in x, y and z, each >= 1.
-    x0, x1 : tuple of float
-        Lower and upper corner of the box in m, ``x1 > x0``; ``x1`` is not a grid
-        point.
+        Number of grid points along ``x1``, ``x2`` and ``x3``, each >= 1.
+    x_min, x_max : tuple of float
+        Lower and upper corner of the box in m, ``x_max > x_min``; ``x_max`` is
+        not a grid point.
     dx : tuple of float
-        Grid spacing in m, ``(x1 - x0) / n``.
+        Grid spacing in m, ``(x_max - x_min) / n``.
     dtype : numpy.dtype
         Floating-point type of every array on this grid: ``float32``, or
         ``float64`` when JAX's 64-bit switch is on.
@@ -51,21 +52,25 @@ class Grid:
     """
 
     n: tuple[int, int, int]
-    x0: tuple[float, float, float]
-    x1: tuple[float, float, float]
+    x_min: tuple[float, float, float]
+    x_max: tuple[float, float, float]
     dtype: np.dtype[Any]
     dx: tuple[float, float, float] = field(init=False)
 
     def __post_init__(self) -> None:
         """Normalise and check the entries, and compute ``dx``."""
         n = _int_triple(self.n, "n")
-        x0 = _float_triple(self.x0, "x0")
-        x1 = _float_triple(self.x1, "x1")
-        if any(a >= b for a, b in zip(x0, x1, strict=True)):
-            raise ValueError(f"grid x1 must be greater than x0: x0 = {x0}, x1 = {x1}")
+        x_min = _float_triple(self.x_min, "x_min")
+        x_max = _float_triple(self.x_max, "x_max")
+        for axis, a, b in zip(AXES, x_min, x_max, strict=True):
+            if a >= b:
+                raise ValueError(
+                    f"grid x_max must be greater than x_min in {axis}: {b!r} <= {a!r}"
+                )
         dtype = _float_type(self.dtype)
-        dx = tuple((b - a) / m for a, b, m in zip(x0, x1, n, strict=True))
-        for name, value in (("n", n), ("x0", x0), ("x1", x1), ("dtype", dtype)):
+        dx = tuple((b - a) / m for a, b, m in zip(x_min, x_max, n, strict=True))
+        entries = (("n", n), ("x_min", x_min), ("x_max", x_max), ("dtype", dtype))
+        for name, value in entries:
             object.__setattr__(self, name, value)
         object.__setattr__(self, "dx", (dx[0], dx[1], dx[2]))
 
@@ -132,7 +137,7 @@ def make_grid(geometry: Geometry, dtype: DTypeLike) -> Grid:
     Returns
     -------
     Grid
-        The grid, with ``dx = (x1 - x0) / n`` per direction.
+        The grid, with ``dx = (x_max - x_min) / n`` per direction.
 
     Raises
     ------
@@ -140,11 +145,11 @@ def make_grid(geometry: Geometry, dtype: DTypeLike) -> Grid:
         If ``dtype`` is not ``float32`` or ``float64``, or is ``float64`` while
         JAX's 64-bit switch is off (JAX would then make ``float32`` arrays).
     """
-    return Grid(geometry.n, geometry.x0, geometry.x1, _float_type(dtype))
+    return Grid(geometry.n, geometry.x_min, geometry.x_max, _float_type(dtype))
 
 
 def coordinates(grid: Grid) -> tuple[jax.Array, jax.Array, jax.Array]:
-    """Return the coordinates of the grid points in x, y and z.
+    """Return the coordinates of the grid points along ``x1``, ``x2`` and ``x3``.
 
     Parameters
     ----------
@@ -154,12 +159,12 @@ def coordinates(grid: Grid) -> tuple[jax.Array, jax.Array, jax.Array]:
     Returns
     -------
     tuple of jax.Array
-        Three 1-D arrays of type ``grid.dtype``: ``x0 + i * dx`` for
+        Three 1-D arrays of type ``grid.dtype``: ``x_min + i * dx`` for
         ``i = 0, ..., n - 1`` in each direction. They are computed in double
         precision and rounded once to ``grid.dtype``.
     """
-    x, y, z = (
-        jnp.asarray(x0 + np.arange(n) * dx, dtype=grid.dtype)
-        for n, x0, dx in zip(grid.n, grid.x0, grid.dx, strict=True)
+    x1, x2, x3 = (
+        jnp.asarray(x_min + np.arange(n) * dx, dtype=grid.dtype)
+        for n, x_min, dx in zip(grid.n, grid.x_min, grid.dx, strict=True)
     )
-    return x, y, z
+    return x1, x2, x3
