@@ -134,16 +134,26 @@ def test_fill_refuses_invalid_arguments(axis, width, shape, match):
 
 
 def test_grid_too_small_is_a_clear_error():
-    with pytest.raises(SettingsError, match=r"geometry\.n: .*axis 2 \(z\).*at least 7"):
+    with pytest.raises(
+        SettingsError,
+        match=r"^geometry\.n: 4 points along x3 are too few .* at least 7 are needed$",
+    ):
         check_width(grid_of((16, 16, 4)), 3)
 
 
 @pytest.mark.parametrize(
     ("n", "width", "axis"),
-    [((6, 16, 16), 3, 0), ((16, 4, 16), 2, 1), ((16, 16, 1), 1, 2), ((2, 1, 2), 1, 0)],
+    [
+        ((6, 16, 16), 3, 0),
+        ((16, 4, 16), 2, 1),
+        ((16, 16, 2), 1, 2),
+        ((2, 1, 2), 1, 0),
+        ((16, 1, 4), 3, 2),
+        ((1, 4, 16), 3, 1),
+    ],
 )
 def test_check_width_names_the_first_small_axis(n, width, axis):
-    with pytest.raises(SettingsError, match=f"axis {axis}") as err:
+    with pytest.raises(SettingsError, match=f"along x{axis + 1} ") as err:
         check_width(grid_of(n), width)
     message = str(err.value)
     assert f"{n[axis]} points" in message and f"width {width}" in message
@@ -154,6 +164,14 @@ def test_check_width_names_the_first_small_axis(n, width, axis):
 )
 def test_check_width_accepts_enough_points(n, width):
     check_width(grid_of(n), width)
+
+
+@pytest.mark.parametrize(
+    "n", [(16, 16, 1), (16, 1, 16), (1, 16, 16), (16, 1, 1), (1, 1, 1)]
+)
+def test_check_width_skips_inactive_axes(n):
+    # An axis with one grid point has no stencil and no filter, so it needs no layer.
+    check_width(grid_of(n), 3)
 
 
 @pytest.mark.parametrize("width", [-1, 1.0, True, None])

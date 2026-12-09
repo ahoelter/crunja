@@ -14,7 +14,7 @@ import jax
 import numpy as np
 
 from crunja.geometry import Grid
-from crunja.settings import SettingsError
+from crunja.settings import AXES, SettingsError
 
 __all__ = ["FillEdge", "check_width"]
 
@@ -37,12 +37,14 @@ def as_index(value: object) -> int | None:
 
 
 def check_width(grid: Grid, width: int) -> None:
-    """Check that every axis of the grid has enough points for an edge layer.
+    """Check that every active axis of the grid has enough points for an edge layer.
 
     A stencil or filter that reads ``width`` neighbours on each side needs at
-    least ``2 * width + 1`` points along every axis, so that no point is its own
-    neighbour. Stencils and filters call this when they are built, so a grid
-    that is too small gives a clear error instead of a shape error from JAX.
+    least ``2 * width + 1`` points along every active axis, so that no point is
+    its own neighbour. Inactive axes (one grid point, see ``Grid.active``) are
+    skipped: no stencil or filter acts along them. Stencils and filters call
+    this when they are built, so a grid that is too small gives a clear error
+    instead of a shape error from JAX.
 
     Parameters
     ----------
@@ -54,8 +56,8 @@ def check_width(grid: Grid, width: int) -> None:
     Raises
     ------
     SettingsError
-        If an axis has fewer than ``2 * width + 1`` points; the message names the
-        first such axis, its number of points and the width.
+        If an active axis has fewer than ``2 * width + 1`` points; the message
+        names the first such axis, its number of points and the width.
     ValueError
         If ``width`` is not an integer >= 0.
 
@@ -67,9 +69,9 @@ def check_width(grid: Grid, width: int) -> None:
     w = as_index(width)
     if w is None or w < 0:
         raise ValueError(f"the edge-layer width must be an integer >= 0, not {width!r}")
-    for axis, (n, name) in enumerate(zip(grid.n, "xyz", strict=True)):
-        if n < 2 * w + 1:
+    for name, n, active in zip(AXES, grid.n, grid.active, strict=True):
+        if active and n < 2 * w + 1:
             raise SettingsError(
-                f"geometry.n: {n} points along axis {axis} ({name}) are too few for "
-                f"an edge layer of width {w}; at least {2 * w + 1} are needed"
+                f"geometry.n: {n} points along {name} are too few for an edge "
+                f"layer of width {w}; at least {2 * w + 1} are needed"
             )

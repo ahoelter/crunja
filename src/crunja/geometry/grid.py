@@ -43,6 +43,11 @@ class Grid:
     dtype : numpy.dtype
         Floating-point type of every array on this grid: ``float32``, or
         ``float64`` when JAX's 64-bit switch is on.
+    active : tuple of bool
+        Whether each axis is active, that is, has more than one grid point. An
+        axis with one point is inactive: no derivative, filter or edge layer acts
+        along it, so ``n3 = 1`` gives a 2D run. Its ``dx`` is the box length and
+        is not a spacing between grid points. Derived from ``n``.
 
     Raises
     ------
@@ -73,6 +78,11 @@ class Grid:
         for name, value in entries:
             object.__setattr__(self, name, value)
         object.__setattr__(self, "dx", (dx[0], dx[1], dx[2]))
+
+    @property
+    def active(self) -> tuple[bool, bool, bool]:
+        """Whether each axis has more than one grid point; see the class."""
+        return (self.n[0] > 1, self.n[1] > 1, self.n[2] > 1)
 
 
 def _float_type(dtype: DTypeLike) -> np.dtype[Any]:

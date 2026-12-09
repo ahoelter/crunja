@@ -43,7 +43,8 @@ def make_fill_edge(grid: Grid) -> FillEdge:
     -----
     ``fill_edge`` accepts any width up to ``grid.n[axis]``. Stencils and filters
     check the stricter limit of :func:`crunja.parallelism.check_width` when they
-    are built.
+    are built. They do not fill along an inactive axis (one grid point, see
+    ``Grid.active``), because they do not act along it.
     """
 
     def fill_edge(f: jax.Array, axis: int, width: int) -> jax.Array:
