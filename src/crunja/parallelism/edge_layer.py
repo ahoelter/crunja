@@ -1,0 +1,75 @@
+"""The edge layer that stencils and filters read their neighbour values from.
+
+A stencil works on the points of a block and reads the points beyond its ends from
+an edge layer of ``width`` points on both sides of an axis. Who fills the layer is
+a ``parallelism`` block: on one device with a periodic box, the layer holds the
+points from the opposite side; with several devices it will hold the points of the
+neighbouring device. The stencil code is the same in both cases.
+"""
+
+import operator
+from collections.abc import Callable
+
+import jax
+import numpy as np
+
+from crunja.geometry import Grid
+from crunja.settings import SettingsError
+
+__all__ = ["FillEdge", "check_width"]
+
+type FillEdge = Callable[[jax.Array, int, int], jax.Array]
+"""Edge-layer filler ``(f, axis, width)`` -> ``f`` extended by ``width`` points on
+both sides along ``axis``; made from a grid by a ``parallelism`` block."""
+
+
+def as_index(value: object) -> int | None:
+    """Return ``value`` as a Python integer, or None if it is no integer.
+
+    NumPy integers count; ``bool`` and traced JAX values do not.
+    """
+    if isinstance(value, bool | np.bool_):
+        return None
+    try:
+        return operator.index(value)  # type: ignore[arg-type]
+    except TypeError:
+        return None
+
+
+def check_width(grid: Grid, width: int) -> None:
+    """Check that every axis of the grid has enough points for an edge layer.
+
+    A stencil or filter that reads ``width`` neighbours on each side needs at
+    least ``2 * width + 1`` points along every axis, so that no point is its own
+    neighbour. Stencils and filters call this when they are built, so a grid
+    that is too small gives a clear error instead of a shape error from JAX.
+
+    Parameters
+    ----------
+    grid : Grid
+        The grid.
+    width : int
+        Number of neighbours on each side, >= 0.
+
+    Raises
+    ------
+    SettingsError
+        If an axis has fewer than ``2 * width + 1`` points; the message names the
+        first such axis, its number of points and the width.
+    ValueError
+        If ``width`` is not an integer >= 0.
+
+    Notes
+    -----
+    This is the condition on the whole grid. A ``parallelism`` block that splits
+    the grid across devices adds its own check on the parts when it is built.
+    """
+    w = as_index(width)
+    if w is None or w < 0:
+        raise ValueError(f"the edge-layer width must be an integer >= 0, not {width!r}")
+    for axis, (n, name) in enumerate(zip(grid.n, "xyz", strict=True)):
+        if n < 2 * w + 1:
+            raise SettingsError(
+                f"geometry.n: {n} points along axis {axis} ({name}) are too few for "
+                f"an edge layer of width {w}; at least {2 * w + 1} are needed"
+            )
