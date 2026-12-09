@@ -16,7 +16,7 @@ import numpy as np
 from crunja.geometry import Grid
 from crunja.settings import AXES, SettingsError
 
-__all__ = ["FillEdge", "check_width"]
+__all__ = ["FillEdge", "as_index", "check_width"]
 
 type FillEdge = Callable[[jax.Array, int, int], jax.Array]
 """Edge-layer filler ``(f, axis, width)`` -> ``f`` extended by ``width`` points on
