@@ -16,5 +16,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defaults and names the key of every invalid entry; the background state is
   completed from any two of density, pressure and speed of sound.
 - Grid and state: `crunja.geometry.make_grid` makes the uniform grid of a periodic box
-  (spacing `(x1 - x0) / n`, end point excluded), and `crunja.state.zeros_state` the
+  (spacing `(x_max - x_min) / n`, end point excluded), and `crunja.state.zeros_state` the
   fields of a set of equations; every array has the configured floating-point type.

@@ -35,7 +35,7 @@ class FieldSpec:
     Attributes
     ----------
     name : str
-        Name of the field, such as ``pressure`` or ``velocity_x``.
+        Name of the field, such as ``pressure`` or ``velocity_1``.
     position : tuple of float
         Where the field lives in the grid cell, in grid spacings from the grid
         point, each in ``[0, 1)``; ``(0, 0, 0)`` on a collocated grid. Staggered

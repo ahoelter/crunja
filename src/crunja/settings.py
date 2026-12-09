@@ -44,6 +44,9 @@ P0_DEFAULT = 101325.0
 GAMMA_DEFAULT = 1.4
 """Default ratio of specific heats."""
 
+AXES: tuple[str, str, str] = ("x1", "x2", "x3")
+"""Names of the directions, in the order of the array axes 0, 1 and 2."""
+
 PRECISIONS: dict[str, np.dtype[Any]] = {
     "single": np.dtype(np.float32),
     "double": np.dtype(np.float64),
@@ -115,20 +118,20 @@ class BlockSpec:
 
 @dataclass(frozen=True)
 class Geometry:
-    """A box with corners ``x0`` and ``x1`` and ``n`` grid points per direction.
+    """A box with corners ``x_min`` and ``x_max`` and ``n`` grid points per direction.
 
     Attributes
     ----------
     n : tuple of int
-        Number of grid points in x, y and z, each >= 1.
-    x0, x1 : tuple of float
-        Lower and upper corner of the box in m, with ``x1 > x0`` in every
+        Number of grid points along ``x1``, ``x2`` and ``x3``, each >= 1.
+    x_min, x_max : tuple of float
+        Lower and upper corner of the box in m, with ``x_max > x_min`` in every
         direction.
     """
 
     n: tuple[int, int, int]
-    x0: tuple[float, float, float]
-    x1: tuple[float, float, float]
+    x_min: tuple[float, float, float]
+    x_max: tuple[float, float, float]
 
 
 @dataclass(frozen=True)
@@ -325,10 +328,10 @@ def _int_triple(value: Any, where: str, minimum: int) -> tuple[int, int, int]:
 def _float_triple(value: Any, where: str) -> tuple[float, float, float]:
     if not isinstance(value, tuple) or len(value) != 3:
         _fail(where, f"must be three finite numbers, not {value!r}")
-    x, y, z = (_as_float(v) for v in value)
-    if x is None or y is None or z is None:
+    v1, v2, v3 = (_as_float(v) for v in value)
+    if v1 is None or v2 is None or v3 is None:
         _fail(where, f"must be three finite numbers, not {value!r}")
-    return (x, y, z)
+    return (v1, v2, v3)
 
 
 def _filter_every(value: Any) -> tuple[int, int, int]:
@@ -532,15 +535,18 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         prefix="material.",
     )
 
-    table = _Table(data, "geometry", ("n", "x0", "x1"))
+    table = _Table(data, "geometry", ("n", "x_min", "x_max"))
     geometry = Geometry(
         n=_int_triple(table.take("n"), table.where("n"), 1),
-        x0=_float_triple(table.take("x0"), table.where("x0")),
-        x1=_float_triple(table.take("x1"), table.where("x1")),
+        x_min=_float_triple(table.take("x_min"), table.where("x_min")),
+        x_max=_float_triple(table.take("x_max"), table.where("x_max")),
     )
-    for axis, a, b in zip("xyz", geometry.x0, geometry.x1, strict=True):
+    for axis, a, b in zip(AXES, geometry.x_min, geometry.x_max, strict=True):
         if a >= b:
-            _fail("geometry.x1", f"must be greater than x0 in {axis}: {b!r} <= {a!r}")
+            _fail(
+                "geometry.x_max",
+                f"must be greater than x_min in {axis}: {b!r} <= {a!r}",
+            )
 
     table = _Table(data, "discretisation", ("diff", "time", "precision"))
     diff = _string(table.take("diff"), table.where("diff"))
@@ -607,7 +613,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
             "c0": material.c0,
             "gamma": material.gamma,
         },
-        "geometry": {"n": geometry.n, "x0": geometry.x0, "x1": geometry.x1},
+        "geometry": {"n": geometry.n, "x_min": geometry.x_min, "x_max": geometry.x_max},
         "discretisation": {"diff": diff, "time": time_stepper, "precision": precision},
         "parallelism": {"name": parallelism},
         "time": {"steps": steps}
