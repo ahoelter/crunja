@@ -41,9 +41,11 @@ def rk4_step(rhs: RHS, state: State, params: Params, t: jax.Array, dt: float) ->
     params : Params
         The parameters, passed to ``rhs`` unchanged.
     t : jax.Array
-        The time at the start of the step, a 0-d array of the state's type.
+        The time at the start of the step, a 0-d array of the state's type (or a
+        Python number).
     dt : float
-        The time step.
+        The time step, a Python ``float``. A ``numpy.float64`` or a float64 array
+        would turn a float32 state into float64 when JAX's 64-bit switch is on.
 
     Returns
     -------
@@ -75,5 +77,5 @@ def rk4_step(rhs: RHS, state: State, params: Params, t: jax.Array, dt: float) ->
 
 
 # Largest |λ dt| on the imaginary axis with |R(iλ dt)| <= 1: |R(iy)|² = 1 - y⁶/72
-# + y⁸/576, which is 1 again at y = 2√2 (MDR-0024).
+# + y⁸/576, which is 1 again at y = 2√2.
 rk4_step.imaginary_stability_limit = 2 * math.sqrt(2)  # type: ignore[attr-defined]

@@ -113,21 +113,24 @@ def test_params_reach_the_rhs():
     assert float(slow["y"]) == 1.0 and float(fast["y"]) > 1.0
 
 
-def rotation_step(omega_dt, dtype):
-    """Energy after one RK4 step of du/dt = -v, dv/dt = u (eigenvalues ±i) with dt."""
+def rotation_step(dt, dtype):
+    """Return the energy u² + v² after one RK4 step of size ``dt`` from (1, 0).
+
+    The system du/dt = -v, dv/dt = u has the eigenvalues ±i, so ``dt`` is |λ| dt.
+    """
 
     def rhs(state, params, t):
         return {"u": -state["v"], "v": state["u"]}
 
     state = {"u": jnp.asarray(1.0, dtype), "v": jnp.asarray(0.0, dtype)}
-    new = rk4_step(rhs, state, {}, jnp.zeros((), dtype), omega_dt)
+    new = rk4_step(rhs, state, {}, jnp.zeros((), dtype), dt)
     return float(new["u"] ** 2 + new["v"] ** 2)
 
 
 def test_imaginary_stability_limit_is_two_sqrt_two():
     limit = rk4_step.imaginary_stability_limit
     assert limit == 2 * math.sqrt(2)
-    # |R(iy)|² = 1 - y⁶/72 + y⁸/576 <= 1 exactly for y <= 2√2 (MDR-0024).
+    # |R(iy)|² = 1 - y⁶/72 + y⁸/576 <= 1 exactly for y <= 2√2.
     y = np.linspace(0.0, 4.0, 400_001)
     z = 1j * y
     r = np.abs(1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24)
@@ -171,3 +174,39 @@ def test_gradient():
     jax.test_util.check_grads(
         energy, (state, {"c": jnp.asarray(1.3)}), order=1, modes=["rev"]
     )
+
+
+def test_weak_time_keeps_a_float32_state_single():
+    def rhs(state, params, t):
+        return {"y": state["y"] * t}
+
+    state = scalar_state(1.0, np.float32)
+    for t in (0.5, jnp.asarray(0.5)):  # Python number, weakly typed array
+        assert rk4_step(rhs, state, {}, t, 0.1)["y"].dtype == np.float32
+
+
+def test_scan_jit_and_gradient_as_in_a_run(precision):
+    # As the time loop of a run: several steps in lax.scan under jit, and the
+    # gradient with respect to a parameter. y' = -c y gives y(T) = exp(-c T).
+    dtype = apply_precision(precision)
+    dt, steps = 0.05, 20
+
+    def rhs(state, params, t):
+        return {"y": -params["c"] * state["y"]}
+
+    def final(c):
+        def body(state, n):
+            t = jnp.asarray(n, dtype) * dt
+            return rk4_step(rhs, state, {"c": c}, t, dt), None
+
+        state, _ = jax.lax.scan(body, scalar_state(1.0, dtype), jnp.arange(steps))
+        return state["y"]
+
+    c = jnp.asarray(0.7, dtype)
+    y = jax.jit(final)(c)
+    grad = jax.jit(jax.grad(final))(c)
+    time = dt * steps
+    assert y.dtype == dtype and grad.dtype == dtype
+    np.testing.assert_allclose(float(y), math.exp(-0.7 * time), rtol=1e-5)
+    # d/dc exp(-c T) = -T exp(-c T)
+    np.testing.assert_allclose(float(grad), -time * math.exp(-0.7 * time), rtol=1e-4)
