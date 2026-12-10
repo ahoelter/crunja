@@ -1,0 +1,156 @@
+"""Explicit central differences of order 2, 4 and 6 on a periodic grid.
+
+The first derivative at point ``i`` along an axis with spacing ``dx`` is
+
+    df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
+
+with the standard coefficients ``c_k`` [1]_, [2]_, as CRUNA's
+``diff_x*_core_o2_e_c_p`` and ``diff_pen_core_o{4,6}_e_c_p``. As there, the stencil
+uses integer weights and one division, for order 6
+``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with ``d_k = f_{i+k} - f_{i-k}``; the
+differences are formed first, so the result equals CRUNA's mathematically, not bit
+for bit, and is exactly zero for a constant field.
+The neighbours beyond the ends of the axis come from the edge layer. Along an
+inactive axis (one grid point) the derivative is zero, as CRUNA's empty stencil.
+
+References
+----------
+.. [1] A. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
+   discretization for room acoustic simulation based on the non-linear Euler
+   equations", Acta Acustica 8, 75 (2024), https://doi.org/10.1051/aacus/2024071.
+   Appendix, eqs. (A1) to (A3).
+.. [2] S. K. Lele, "Compact finite difference schemes with spectral-like
+   resolution", Journal of Computational Physics 103, 16-42 (1992),
+   https://doi.org/10.1016/0021-9991(92)90324-R. Eq. (2.1) with the constraints
+   (2.1.1) to (2.1.3); the explicit central differences are its members without
+   derivatives of the neighbouring points (alpha = beta = 0).
+"""
+
+import jax
+import jax.numpy as jnp
+from jax import lax
+
+from crunja.diff.base import Diff
+from crunja.geometry import Grid
+from crunja.parallelism import FillEdge, check_width
+from crunja.parallelism.edge_layer import as_index
+from crunja.registry import register
+from crunja.settings import AXES
+
+__all__ = ["central_coefficients", "make_diff_o2", "make_diff_o4", "make_diff_o6"]
+
+# order -> (integer weights of d_1 .. d_w, common denominator);
+# Hölter et al. (2024), eqs. (A1) to (A3)
+_WEIGHTS: dict[int, tuple[tuple[int, ...], int]] = {
+    2: ((1,), 2),
+    4: ((8, -1), 12),
+    6: ((45, -9, 1), 60),
+}
+
+
+def _weights(order: int) -> tuple[tuple[int, ...], int]:
+    if not isinstance(order, int) or order not in _WEIGHTS:  # refuses 6.0, equal to 6
+        raise ValueError(f"order must be 2, 4 or 6, not {order!r}")
+    return _WEIGHTS[order]
+
+
+def central_coefficients(order: int) -> tuple[float, ...]:
+    """Return the coefficients of the explicit central first derivative.
+
+    Parameters
+    ----------
+    order : int
+        Order of accuracy: 2, 4 or 6.
+
+    Returns
+    -------
+    tuple of float
+        ``c_1, ..., c_w`` with ``w = order // 2``, such that
+        ``df_i ≈ Σ_k c_k (f_{i+k} - f_{i-k}) / dx``: ``(1/2,)``,
+        ``(2/3, -1/12)`` and ``(3/4, -3/20, 1/60)``.
+
+    Raises
+    ------
+    ValueError
+        If ``order`` is not 2, 4 or 6.
+    """
+    weights, denominator = _weights(order)
+    return tuple(w / denominator for w in weights)
+
+
+def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
+    weights, denominator = _weights(order)
+    width = len(weights)
+    check_width(grid, width)
+
+    def diff(f: jax.Array, axis: int) -> jax.Array:
+        a = as_index(axis)
+        if a not in (0, 1, 2):
+            raise ValueError(f"axis must be 0, 1 or 2, not {axis!r}")
+        n = grid.n[a]
+        if f.ndim != 3 or f.shape[a] != n:
+            raise ValueError(
+                f"the field must have three axes and n = {n} along {AXES[a]}, "
+                f"as the grid; its shape is {f.shape}"
+            )
+        if not grid.active[a]:
+            return jnp.zeros_like(f)
+        # g is f with `width` more points on each side: point i of f is g[width + i].
+        g = fill_edge(f, a, width)
+        # The loop runs over the stencil weights, not over the grid points: each
+        # slice holds the neighbour at distance k of all n points at once.
+        total = jnp.zeros_like(f)
+        for k, w in enumerate(weights, start=1):
+            ahead = lax.slice_in_dim(g, width + k, width + k + n, axis=a)  # f[i + k]
+            behind = lax.slice_in_dim(g, width - k, width - k + n, axis=a)  # f[i - k]
+            total = total + w * (ahead - behind)
+        return total / (denominator * grid.dx[a])
+
+    return diff
+
+
+def _docstring(order: int) -> str:
+    return f"""Make the explicit central derivative of order {order}.
+
+    Parameters
+    ----------
+    grid : Grid
+        The grid; each operator uses the spacing of its own axis.
+    fill_edge : FillEdge
+        Edge-layer filler of the ``parallelism`` block.
+
+    Returns
+    -------
+    Diff
+        ``diff(f, axis)``: the derivative of ``f`` along ``axis`` (0, 1 or 2 for
+        ``x1``, ``x2``, ``x3``), with the shape and type of ``f``; zero along an
+        inactive axis.
+
+    Raises
+    ------
+    SettingsError
+        If an active axis has fewer than {order + 1} grid points.
+    ValueError
+        From ``diff``, if ``axis`` is not 0, 1 or 2, or ``f`` does not have three
+        axes with ``grid.n[axis]`` points along ``axis``.
+    """
+
+
+@register("diff", "explicit_o2")
+def make_diff_o2(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
+    return _make_diff(2, grid, fill_edge)
+
+
+@register("diff", "explicit_o4")
+def make_diff_o4(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
+    return _make_diff(4, grid, fill_edge)
+
+
+@register("diff", "explicit_o6")
+def make_diff_o6(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
+    return _make_diff(6, grid, fill_edge)
+
+
+make_diff_o2.__doc__ = _docstring(2)
+make_diff_o4.__doc__ = _docstring(4)
+make_diff_o6.__doc__ = _docstring(6)

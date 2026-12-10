@@ -23,3 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crunja.parallelism.check_width` refuses a grid with too few points for a stencil
   and names the axis. An axis with a single grid point is inactive (`Grid.active`)
   and needs no layer, which allows 2D and 1D runs.
+- Derivatives: the `diff` blocks `explicit_o2`, `explicit_o4` and `explicit_o6` are
+  explicit central differences of order 2, 4 and 6 (Lele, 1992; Hölter et al., 2024,
+  Appendix), as in CRUNA; the derivative along an axis with a single grid point is
+  zero.
