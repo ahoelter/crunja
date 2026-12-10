@@ -380,6 +380,8 @@ def _material(rho0: Any, p0: Any, c0: Any, gamma: Any, prefix: str = "") -> Mate
     p0 = None if p0 is None else _positive(p0, f"{prefix}p0")
     c0 = None if c0 is None else _positive(c0, f"{prefix}c0")
 
+    # Background state of an ideal gas: c0² = gamma · p0 / rho0. Three given
+    # values must satisfy it within a relative 1e-6.
     if rho0 is not None and p0 is not None and c0 is not None:
         if not math.isclose(c0 * c0, gamma * p0 / rho0, rel_tol=1e-6):
             _fail(
@@ -398,14 +400,14 @@ def _material(rho0: Any, p0: Any, c0: Any, gamma: Any, prefix: str = "") -> Mate
     # Products, not powers: float ** raises OverflowError, * gives inf.
     if c0 is None:
         assert rho0 is not None and p0 is not None
-        key, c0 = "c0", math.sqrt(gamma * p0 / rho0)
+        key, c0 = "c0", math.sqrt(gamma * p0 / rho0)  # c0 = sqrt(gamma p0 / rho0)
         value = c0
     elif rho0 is None:
         assert p0 is not None
-        key, rho0 = "rho0", gamma * p0 / (c0 * c0)
+        key, rho0 = "rho0", gamma * p0 / (c0 * c0)  # rho0 = gamma p0 / c0²
         value = rho0
     else:
-        key, p0 = "p0", rho0 * c0 * c0 / gamma
+        key, p0 = "p0", rho0 * c0 * c0 / gamma  # p0 = rho0 c0² / gamma
         value = p0
     if not math.isfinite(value) or value <= 0:
         _fail(
