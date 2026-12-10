@@ -32,10 +32,8 @@ from jax import lax
 
 from crunja.diff.base import Diff
 from crunja.geometry import Grid
-from crunja.parallelism import FillEdge, check_width
-from crunja.parallelism.edge_layer import as_index
+from crunja.parallelism import FillEdge, check_axis, check_width
 from crunja.registry import register
-from crunja.settings import AXES
 
 __all__ = ["central_coefficients", "make_diff_o2", "make_diff_o4", "make_diff_o6"]
 
@@ -84,15 +82,8 @@ def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
     check_width(grid, width)
 
     def diff(f: jax.Array, axis: int) -> jax.Array:
-        a = as_index(axis)
-        if a not in (0, 1, 2):
-            raise ValueError(f"axis must be 0, 1 or 2, not {axis!r}")
+        a = check_axis(grid, f, axis)
         n = grid.n[a]
-        if f.ndim != 3 or f.shape[a] != n:
-            raise ValueError(
-                f"the field must have three axes and n = {n} along {AXES[a]}, "
-                f"as the grid; its shape is {f.shape}"
-            )
         if not grid.active[a]:
             return jnp.zeros_like(f)
         # g is f with `width` more points on each side: point i of f is g[width + i].

@@ -7,6 +7,6 @@ A ``parallelism`` block makes the edge-layer filler of a grid. Built-in blocks:
 """
 
 from crunja.parallelism import single
-from crunja.parallelism.edge_layer import FillEdge, check_width
+from crunja.parallelism.edge_layer import FillEdge, check_axis, check_width
 
-__all__ = ["FillEdge", "check_width", "single"]
+__all__ = ["FillEdge", "check_axis", "check_width", "single"]
