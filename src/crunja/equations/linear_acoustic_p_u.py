@@ -115,8 +115,8 @@ def make_rhs(grid: Grid, diff: Diff) -> RHS:
         p = state["pressure"]
         u = (state["velocity_1"], state["velocity_2"], state["velocity_3"])
         # Mass equation: ∂p/∂t = -rho0 c0² div u (as CRUNA: -rho0 * c0**2 * (...)).
-        divergence = diff(u[0], 0) + diff(u[1], 1) + diff(u[2], 2)
-        dp = -rho0 * c0**2 * divergence
+        div_u = diff(u[0], 0) + diff(u[1], 1) + diff(u[2], 2)
+        dp = -rho0 * c0**2 * div_u
         # Momentum equations: ∂u_i/∂t = -(∂p/∂x_i) / rho0.
         du = [-diff(p, axis) / rho0 for axis in range(3)]
         return {
