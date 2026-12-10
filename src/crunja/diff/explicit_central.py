@@ -81,11 +81,14 @@ def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
             )
         if not grid.active[a]:
             return jnp.zeros_like(f)
+        # g is f with `width` more points on each side: point i of f is g[width + i].
         g = fill_edge(f, a, width)
+        # The loop runs over the stencil weights, not over the grid points: each
+        # slice holds the neighbour at distance k of all n points at once.
         total = jnp.zeros_like(f)
         for k, w in enumerate(weights, start=1):
-            ahead = lax.slice_in_dim(g, width + k, width + k + n, axis=a)
-            behind = lax.slice_in_dim(g, width - k, width - k + n, axis=a)
+            ahead = lax.slice_in_dim(g, width + k, width + k + n, axis=a)  # f[i + k]
+            behind = lax.slice_in_dim(g, width - k, width - k + n, axis=a)  # f[i - k]
             total = total + w * (ahead - behind)
         return total / (denominator * grid.dx[a])
 
