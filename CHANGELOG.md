@@ -31,3 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicit Padé-type filters of order 2 to 10 (Gaitonde and Visbal, 2000, Table 1), i.e.
   at `alpha = 0`, as in CRUNA; `alpha` may be left out or set to 0. Implicit filters
   will be separate blocks. Nothing is filtered along an axis with a single grid point.
+- Equations: the `equations` block `linear_acoustic_p_u`, the linear acoustic equations
+  for pressure and velocity (Hölter et al., 2024, eq. 2), as in CRUNA; density and speed
+  of sound are parameters of the right-hand side, so gradients can be taken with respect
+  to them.
