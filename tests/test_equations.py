@@ -251,3 +251,42 @@ def test_state_must_hold_exactly_the_fields(change, match):
     grid, _, rhs, params = build((8, 9, 10))
     with pytest.raises(ValueError, match=match):
         rhs(change(state_of(grid)), params, t0(grid))
+
+
+def test_max_signal_speed_is_c0(precision):
+    # Linear acoustics: every wave travels at c0, whatever the state (MDR-0024).
+    grid, _, _, params = build((8, 9, 10), apply_precision(precision))
+    rng = np.random.default_rng(5)
+    state = {n: jnp.asarray(rng.standard_normal(grid.n), grid.dtype) for n in NAMES}
+    for s in (state, zeros_state(grid, EQ.fields)):
+        speed = EQ.max_signal_speed(s, params)
+        assert speed.shape == () and speed.dtype == grid.dtype
+        assert float(speed) == float(params["c0"])
+
+
+def test_max_signal_speed_follows_the_params():
+    grid, _, _, params = build((8, 9, 10))
+    state = zeros_state(grid, EQ.fields)
+    faster = EQ.max_signal_speed(state, {**params, "c0": 2 * params["c0"]})
+    assert float(faster) == 2 * float(params["c0"])
+
+
+@pytest.mark.requires_x64
+def test_max_signal_speed_keeps_the_type_of_the_state():
+    grid, _, _, params = build((8, 9, 10), np.float32)
+    wide = {k: v.astype(np.float64) for k, v in params.items()}
+    assert EQ.max_signal_speed(zeros_state(grid, EQ.fields), wide).dtype == np.float32
+
+
+def test_max_signal_speed_under_jit_and_grad(precision):
+    grid, _, _, params = build((8, 9, 10), apply_precision(precision))
+    state = zeros_state(grid, EQ.fields)
+    assert float(jax.jit(EQ.max_signal_speed)(state, params)) == float(params["c0"])
+    grad = jax.grad(lambda c0: EQ.max_signal_speed(state, {**params, "c0": c0}))
+    assert float(grad(params["c0"])) == 1.0
+
+
+def test_max_signal_speed_needs_c0():
+    grid, _, _, params = build((8, 9, 10))
+    with pytest.raises(ValueError, match="missing: c0"):
+        EQ.max_signal_speed(zeros_state(grid, EQ.fields), {"rho0": params["rho0"]})

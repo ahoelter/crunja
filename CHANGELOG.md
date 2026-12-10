@@ -34,4 +34,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Equations: the `equations` block `linear_acoustic_p_u`, the linear acoustic equations
   for pressure and velocity (Hölter et al., 2024, eq. 2), as in CRUNA; density and speed
   of sound are parameters of the right-hand side, so gradients can be taken with respect
-  to them.
+  to them. Each set of equations states its largest signal speed, for the CFL number.

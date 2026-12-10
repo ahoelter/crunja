@@ -35,7 +35,7 @@ from crunja.registry import register
 from crunja.settings import Material
 from crunja.state import RHS, FieldSpec, Params, State
 
-__all__ = ["LINEAR_ACOUSTIC_P_U", "make_params", "make_rhs"]
+__all__ = ["LINEAR_ACOUSTIC_P_U", "make_params", "make_rhs", "max_signal_speed"]
 
 _COLLOCATED = (0.0, 0.0, 0.0)
 FIELDS = (
@@ -129,7 +129,42 @@ def make_rhs(grid: Grid, diff: Diff) -> RHS:
     return rhs
 
 
+def max_signal_speed(state: State, params: Params) -> jax.Array:
+    """Return the largest signal speed: the speed of sound ``c0``.
+
+    Without flow every wave travels at ``c0``, whatever the state (CRUNA's
+    ``max(|u| + c)`` with ``u = 0``).
+
+    Parameters
+    ----------
+    state : State
+        The fields; only the type of ``pressure`` is used.
+    params : Params
+        The parameters; ``c0`` is used.
+
+    Returns
+    -------
+    jax.Array
+        ``c0`` in m/s, a 0-d array of the type of ``state["pressure"]``.
+
+    Raises
+    ------
+    ValueError
+        If ``params`` lacks ``c0``.
+    """
+    if "c0" not in params:
+        raise ValueError(
+            "the parameters of linear_acoustic_p_u must hold c0; missing: c0"
+        )
+    return jnp.asarray(params["c0"]).astype(state["pressure"].dtype)
+
+
 LINEAR_ACOUSTIC_P_U = register("equations", "linear_acoustic_p_u")(
-    EquationSet(fields=FIELDS, make_params=make_params, make_rhs=make_rhs)
+    EquationSet(
+        fields=FIELDS,
+        make_params=make_params,
+        make_rhs=make_rhs,
+        max_signal_speed=max_signal_speed,
+    )
 )
 """The linear acoustic equations for pressure and velocity, as an equation set."""
