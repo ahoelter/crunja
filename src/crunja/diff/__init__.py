@@ -2,7 +2,8 @@
 
 A ``diff`` block makes the derivative operator of a grid. Built-in blocks:
 
-- ``explicit_o2``, ``explicit_o4``, ``explicit_o6``: explicit central differences of
+- ``explicit_central_o2``, ``explicit_central_o4``, ``explicit_central_o6``: explicit
+  central differences of
   order 2, 4 and 6 (:mod:`crunja.diff.explicit_central`).
 """
 

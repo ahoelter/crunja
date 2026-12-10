@@ -35,7 +35,7 @@ x_min = [0.0, 0.0, 0.0]
 x_max = [1.0, 1.0, 1.0]
 
 [discretisation]
-diff = "explicit_o6"
+diff = "explicit_central_o6"
 time = "rk4"
 precision = "single"
 
@@ -43,7 +43,7 @@ precision = "single"
 name = "single"
 
 [filter]
-name = "gaitonde_visbal_o6"
+name = "explicit_central_o6"
 alpha = 0.0
 every = [1, 1, 1]
 
@@ -107,7 +107,7 @@ def test_values_are_read(minimal_settings):
         (0.0, 0.0, 0.0),
         (1.0, 1.0, 1.0),
     )
-    assert (s.diff, s.time_stepper) == ("explicit_o6", "rk4")
+    assert (s.diff, s.time_stepper) == ("explicit_central_o6", "rk4")
     assert (s.time.steps, s.time.cfl, s.time.dt) == (100, 0.5, None)
     assert s.io.snapshot_every == 20 and s.io.fields == ("pressure",)
 

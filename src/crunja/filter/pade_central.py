@@ -1,18 +1,20 @@
-"""Explicit filters of Gaitonde and Visbal (2000) on a periodic grid.
+"""Padé-type central filters of Gaitonde and Visbal (2000) on a periodic grid.
 
 The filtered values ``g`` of a field ``f`` along one axis satisfy [1]_, eq. (4),
 
     alpha g_{i-1} + g_i + alpha g_{i+1} = Σ_{n=0..N} (a_n / 2) (f_{i+n} + f_{i-n}),
 
 with the coefficients ``a_n(alpha)`` of [1]_, Table 1, for the orders ``2N`` = 2, 4,
-6, 8 and 10. Only ``alpha = 0`` is implemented, the explicit filter
+6, 8 and 10. At ``alpha = 0`` the left side is ``g_i`` alone, which gives the explicit
+filter of the blocks ``explicit_central_o*``
 
     g_i = a_0 f_i + Σ_{n=1..N} (a_n / 2) (f_{i+n} + f_{i-n}),
 
 the interior stencil of CRUNA's ``filter_pen_core_o*_i_c_o`` at ``filter.alpha = 0``,
 evaluated in the same order. In a periodic direction it wraps around as CRUNA's
 ``filter_pen_core_o{2,6}_i_c_p``, which at ``alpha = 0`` reduce to this formula; CRUNA
-has no periodic filter of order 4, 8 or 10. CRUNA's default is ``alpha = 0.35`` (an
+has no periodic filter of order 4, 8 or 10. The implicit filter (``alpha > 0``, blocks
+``implicit_central_o*``) is not implemented yet. CRUNA's default is ``alpha = 0.35`` (an
 implicit filter), crunja's is 0, so a CRUNA case without ``filter.alpha`` filters
 differently. All coefficients at ``alpha = 0`` are fractions with a power of two as
 denominator, so they are exact in single and double precision. The filter keeps
@@ -42,11 +44,11 @@ from crunja.settings import SettingsError
 
 __all__ = [
     "filter_coefficients",
-    "make_filter_o2",
-    "make_filter_o4",
-    "make_filter_o6",
-    "make_filter_o8",
-    "make_filter_o10",
+    "make_explicit_filter_o2",
+    "make_explicit_filter_o4",
+    "make_explicit_filter_o6",
+    "make_explicit_filter_o8",
+    "make_explicit_filter_o10",
 ]
 
 # Filter coefficients, Gaitonde & Visbal (2000), Table 1:
@@ -115,7 +117,7 @@ def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
 
 
 def _check_options(options: Mapping[str, Any]) -> None:
-    """Check the options of a filter block: only ``alpha = 0`` is implemented."""
+    """Check the options of an explicit filter block: ``alpha`` absent or 0."""
     for key in options:
         if key != "alpha":
             raise SettingsError(f"filter.{key}: unknown option; known options: alpha")
@@ -124,8 +126,8 @@ def _check_options(options: Mapping[str, Any]) -> None:
         raise SettingsError(f"filter.alpha: must be a number, not {alpha!r}")
     if alpha != 0:
         raise SettingsError(
-            f"filter.alpha: only alpha = 0 (the explicit filter) is implemented, "
-            f"not {alpha!r}"
+            f"filter.alpha: the explicit filter has alpha = 0, not {alpha!r}; the "
+            "implicit filter (implicit_central_o*) is not implemented yet"
         )
 
 
@@ -161,13 +163,14 @@ def _make_filter(
 
 
 def _docstring(order: int) -> str:
-    return f"""Make the explicit Gaitonde-Visbal filter of order {order}.
+    return f"""Make the explicit Padé-type central filter of order {order}.
 
     Parameters
     ----------
     options : Mapping
-        Options of the ``[filter]`` section; only ``alpha`` is known, and only
-        ``alpha = 0`` (the default; CRUNA's default is 0.35) is implemented.
+        Options of the ``[filter]`` section; only ``alpha`` is known. It may be
+        left out or set to 0, the value of the explicit filter (CRUNA's default is
+        0.35, an implicit filter).
     grid : Grid
         The grid.
     fill_edge : FillEdge
@@ -191,46 +194,46 @@ def _docstring(order: int) -> str:
     """
 
 
-@register("filter", "gaitonde_visbal_o2")
-def make_filter_o2(  # noqa: D103
+@register("filter", "explicit_central_o2")
+def make_explicit_filter_o2(  # noqa: D103
     options: Mapping[str, Any], grid: Grid, fill_edge: FillEdge
 ) -> Filter:
     return _make_filter(2, options, grid, fill_edge)
 
 
-@register("filter", "gaitonde_visbal_o4")
-def make_filter_o4(  # noqa: D103
+@register("filter", "explicit_central_o4")
+def make_explicit_filter_o4(  # noqa: D103
     options: Mapping[str, Any], grid: Grid, fill_edge: FillEdge
 ) -> Filter:
     return _make_filter(4, options, grid, fill_edge)
 
 
-@register("filter", "gaitonde_visbal_o6")
-def make_filter_o6(  # noqa: D103
+@register("filter", "explicit_central_o6")
+def make_explicit_filter_o6(  # noqa: D103
     options: Mapping[str, Any], grid: Grid, fill_edge: FillEdge
 ) -> Filter:
     return _make_filter(6, options, grid, fill_edge)
 
 
-@register("filter", "gaitonde_visbal_o8")
-def make_filter_o8(  # noqa: D103
+@register("filter", "explicit_central_o8")
+def make_explicit_filter_o8(  # noqa: D103
     options: Mapping[str, Any], grid: Grid, fill_edge: FillEdge
 ) -> Filter:
     return _make_filter(8, options, grid, fill_edge)
 
 
-@register("filter", "gaitonde_visbal_o10")
-def make_filter_o10(  # noqa: D103
+@register("filter", "explicit_central_o10")
+def make_explicit_filter_o10(  # noqa: D103
     options: Mapping[str, Any], grid: Grid, fill_edge: FillEdge
 ) -> Filter:
     return _make_filter(10, options, grid, fill_edge)
 
 
 for _order, _make in (
-    (2, make_filter_o2),
-    (4, make_filter_o4),
-    (6, make_filter_o6),
-    (8, make_filter_o8),
-    (10, make_filter_o10),
+    (2, make_explicit_filter_o2),
+    (4, make_explicit_filter_o4),
+    (6, make_explicit_filter_o6),
+    (8, make_explicit_filter_o8),
+    (10, make_explicit_filter_o10),
 ):
     _make.__doc__ = _docstring(_order)

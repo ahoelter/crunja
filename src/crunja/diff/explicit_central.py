@@ -127,17 +127,17 @@ def _docstring(order: int) -> str:
     """
 
 
-@register("diff", "explicit_o2")
+@register("diff", "explicit_central_o2")
 def make_diff_o2(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
     return _make_diff(2, grid, fill_edge)
 
 
-@register("diff", "explicit_o4")
+@register("diff", "explicit_central_o4")
 def make_diff_o4(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
     return _make_diff(4, grid, fill_edge)
 
 
-@register("diff", "explicit_o6")
+@register("diff", "explicit_central_o6")
 def make_diff_o6(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
     return _make_diff(6, grid, fill_edge)
 

@@ -23,11 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crunja.parallelism.check_width` refuses a grid with too few points for a stencil
   and names the axis. An axis with a single grid point is inactive (`Grid.active`)
   and needs no layer, which allows 2D and 1D runs.
-- Derivatives: the `diff` blocks `explicit_o2`, `explicit_o4` and `explicit_o6` are
-  explicit central differences of order 2, 4 and 6 (Lele, 1992; Hölter et al., 2024,
-  Appendix), as in CRUNA; the derivative along an axis with a single grid point is
-  zero.
-- Filters: the `filter` blocks `gaitonde_visbal_o2` to `gaitonde_visbal_o10` are the
-  explicit filters of order 2 to 10 (Gaitonde and Visbal, 2000, Table 1) at `alpha = 0`,
-  as in CRUNA; other values of `alpha` are refused until the implicit filter exists.
-  Nothing is filtered along an axis with a single grid point.
+- Derivatives: the `diff` blocks `explicit_central_o2`, `explicit_central_o4` and
+  `explicit_central_o6` are explicit central differences of order 2, 4 and 6 (Lele,
+  1992; Hölter et al., 2024, Appendix), as in CRUNA; the derivative along an axis with
+  a single grid point is zero.
+- Filters: the `filter` blocks `explicit_central_o2` to `explicit_central_o10` are the
+  explicit Padé-type filters of order 2 to 10 (Gaitonde and Visbal, 2000, Table 1), i.e.
+  at `alpha = 0`, as in CRUNA; `alpha` may be left out or set to 0. Implicit filters
+  will be separate blocks. Nothing is filtered along an axis with a single grid point.

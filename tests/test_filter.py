@@ -8,23 +8,23 @@ import pytest
 
 from crunja import registry
 from crunja.filter import filter_coefficients
-from crunja.filter.explicit_central import (
-    make_filter_o2,
-    make_filter_o4,
-    make_filter_o6,
-    make_filter_o8,
-    make_filter_o10,
+from crunja.filter.pade_central import (
+    make_explicit_filter_o2,
+    make_explicit_filter_o4,
+    make_explicit_filter_o6,
+    make_explicit_filter_o8,
+    make_explicit_filter_o10,
 )
 from crunja.geometry import coordinates, make_grid
 from crunja.parallelism.single import make_fill_edge
 from crunja.settings import Geometry, SettingsError, apply_precision
 
 ORDERS = [
-    ("gaitonde_visbal_o2", 2, make_filter_o2),
-    ("gaitonde_visbal_o4", 4, make_filter_o4),
-    ("gaitonde_visbal_o6", 6, make_filter_o6),
-    ("gaitonde_visbal_o8", 8, make_filter_o8),
-    ("gaitonde_visbal_o10", 10, make_filter_o10),
+    ("explicit_central_o2", 2, make_explicit_filter_o2),
+    ("explicit_central_o4", 4, make_explicit_filter_o4),
+    ("explicit_central_o6", 6, make_explicit_filter_o6),
+    ("explicit_central_o8", 8, make_explicit_filter_o8),
+    ("explicit_central_o10", 10, make_explicit_filter_o10),
 ]
 
 
@@ -229,18 +229,18 @@ def test_alpha_zero_is_the_default_and_accepted(name, order, make):
 @pytest.mark.parametrize("alpha", [0.35, 0.49, -0.1, 1e-9])
 def test_alpha_not_zero_is_refused(alpha):
     with pytest.raises(SettingsError, match=r"^filter\.alpha: .*alpha = 0"):
-        build(make_filter_o6, (16, 16, 16), options={"alpha": alpha})
+        build(make_explicit_filter_o6, (16, 16, 16), options={"alpha": alpha})
 
 
 @pytest.mark.parametrize("alpha", [True, False, "0", None, float("nan"), [0.0]])
 def test_alpha_must_be_a_number(alpha):
     with pytest.raises(SettingsError, match=r"^filter\.alpha: must be a number"):
-        build(make_filter_o6, (16, 16, 16), options={"alpha": alpha})
+        build(make_explicit_filter_o6, (16, 16, 16), options={"alpha": alpha})
 
 
 def test_unknown_option_is_refused():
     with pytest.raises(SettingsError, match=r"^filter\.alpah: unknown option"):
-        build(make_filter_o6, (16, 16, 16), options={"alpah": 0.0})
+        build(make_explicit_filter_o6, (16, 16, 16), options={"alpah": 0.0})
 
 
 @pytest.mark.parametrize(("name", "order", "make"), ORDERS)
@@ -294,7 +294,9 @@ def test_reads_neighbours_from_the_edge_layer(name, order, make):
 
 
 def test_several_axes_in_one_jit(precision):
-    grid, filt = build(make_filter_o10, (11, 12, 13), apply_precision(precision))
+    grid, filt = build(
+        make_explicit_filter_o10, (11, 12, 13), apply_precision(precision)
+    )
     f = jnp.asarray(np.random.default_rng(6).standard_normal(grid.n), grid.dtype)
     both = jax.jit(lambda f: filt(filt(filt(f, 0), 1), 2))(f)
     assert both.dtype == grid.dtype
@@ -317,7 +319,7 @@ def test_transpose_is_the_filter(name, order, make):
 
 @pytest.mark.requires_x64
 def test_gradient():
-    grid, filt = build(make_filter_o6, (11, 12, 13), np.float64)
+    grid, filt = build(make_explicit_filter_o6, (11, 12, 13), np.float64)
     f = jnp.asarray(np.random.default_rng(8).standard_normal(grid.n))
     jax.test_util.check_grads(
         lambda f: jnp.sum(filt(f, 0) ** 2 * filt(f, 2)), (f,), order=1, modes=["rev"]
@@ -334,7 +336,7 @@ def test_gradient():
     ],
 )
 def test_refuses_invalid_arguments(axis, shape, match):
-    _, filt = build(make_filter_o2, (11, 12, 13))
+    _, filt = build(make_explicit_filter_o2, (11, 12, 13))
     with pytest.raises(ValueError, match=match) as err:
         filt(jnp.zeros(shape, dtype=jnp.float32), axis)
     assert type(err.value) is ValueError
