@@ -8,7 +8,7 @@ import pytest
 
 from crunja import registry
 from crunja.filter import filter_coefficients
-from crunja.filter.gaitonde_visbal import (
+from crunja.filter.explicit_central import (
     make_filter_o2,
     make_filter_o4,
     make_filter_o6,
@@ -37,7 +37,7 @@ def mesh(grid):
     return jnp.meshgrid(*coordinates(grid), indexing="ij")
 
 
-def table_1(order, a):
+def expected_coefficients(order, a):
     """Gaitonde & Visbal (2000), Table 1, written out for alpha = a."""
     return {
         2: (1 / 2 + a, 1 / 2 + a),
@@ -54,7 +54,9 @@ def table_1(order, a):
 @pytest.mark.parametrize("order", [2, 4, 6, 8, 10])
 @pytest.mark.parametrize("alpha", [0.0, 0.35, -0.2, 0.5])
 def test_coefficients_follow_table_1(order, alpha):
-    assert filter_coefficients(order, alpha) == pytest.approx(table_1(order, alpha))
+    assert filter_coefficients(order, alpha) == pytest.approx(
+        expected_coefficients(order, alpha)
+    )
 
 
 @pytest.mark.parametrize("order", [2, 4, 6, 8, 10])

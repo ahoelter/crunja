@@ -49,8 +49,9 @@ __all__ = [
     "make_filter_o10",
 ]
 
-# Gaitonde & Visbal (2000), Table 1: order -> alpha -> (a_0, ..., a_N).
-_TABLE_1: dict[int, Callable[[float], tuple[float, ...]]] = {
+# Filter coefficients, Gaitonde & Visbal (2000), Table 1:
+# order -> (alpha -> (a_0, ..., a_N)).
+_COEFFICIENTS: dict[int, Callable[[float], tuple[float, ...]]] = {
     2: lambda a: (1 / 2 + a, 1 / 2 + a),
     4: lambda a: (5 / 8 + 3 * a / 4, 1 / 2 + a, -1 / 8 + a / 4),
     6: lambda a: (
@@ -104,11 +105,13 @@ def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
         If ``order`` is not 2, 4, 6, 8 or 10, or ``alpha`` is not a number in
         ``(-0.5, 0.5]``.
     """
-    if not isinstance(order, int) or order not in _TABLE_1:  # refuses 6.0, equal to 6
+    if (
+        not isinstance(order, int) or order not in _COEFFICIENTS
+    ):  # refuses 6.0, equal to 6
         raise ValueError(f"order must be 2, 4, 6, 8 or 10, not {order!r}")
     if not _is_real(alpha) or not -0.5 < alpha <= 0.5:  # False for NaN
         raise ValueError(f"alpha must be a number in (-0.5, 0.5], not {alpha!r}")
-    return _TABLE_1[order](float(alpha))
+    return _COEFFICIENTS[order](float(alpha))
 
 
 def _check_options(options: Mapping[str, Any]) -> None:
