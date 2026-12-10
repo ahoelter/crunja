@@ -254,7 +254,7 @@ def test_state_must_hold_exactly_the_fields(change, match):
 
 
 def test_max_signal_speed_is_c0(precision):
-    # Linear acoustics: every wave travels at c0, whatever the state (MDR-0024).
+    # Linear acoustics: every wave travels at c0, whatever the state.
     grid, _, _, params = build((8, 9, 10), apply_precision(precision))
     rng = np.random.default_rng(5)
     state = {n: jnp.asarray(rng.standard_normal(grid.n), grid.dtype) for n in NAMES}
