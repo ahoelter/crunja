@@ -14,9 +14,13 @@ MINIMAL_SETTINGS: dict[str, Any] = {
     "equations": {"name": "linear_acoustic_p_u"},
     "material": {"rho0": 1.204, "p0": 101325.0, "gamma": 1.4},
     "geometry": {"n": [16, 16, 16], "x_min": [0.0, 0.0, 0.0], "x_max": [1.0, 1.0, 1.0]},
-    "discretisation": {"diff": "explicit_o6", "time": "rk4", "precision": "single"},
+    "discretisation": {
+        "diff": "explicit_central_o6",
+        "time": "rk4",
+        "precision": "single",
+    },
     "parallelism": {"name": "single"},
-    "filter": {"name": "gaitonde_visbal_o6", "alpha": 0.0, "every": [1, 1, 1]},
+    "filter": {"name": "explicit_central_o6", "alpha": 0.0, "every": [1, 1, 1]},
     "time": {"steps": 100, "cfl": 0.5},
     "initial_condition": {"name": "gauss_pulse"},
     "io": {

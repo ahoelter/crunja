@@ -14,9 +14,9 @@ from crunja.parallelism.single import make_fill_edge
 from crunja.settings import Geometry, SettingsError, apply_precision
 
 ORDERS = [
-    ("explicit_o2", 2, make_diff_o2),
-    ("explicit_o4", 4, make_diff_o4),
-    ("explicit_o6", 6, make_diff_o6),
+    ("explicit_central_o2", 2, make_diff_o2),
+    ("explicit_central_o4", 4, make_diff_o4),
+    ("explicit_central_o6", 6, make_diff_o6),
 ]
 
 

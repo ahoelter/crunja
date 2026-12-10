@@ -16,7 +16,7 @@ import numpy as np
 from crunja.geometry import Grid
 from crunja.settings import AXES, SettingsError
 
-__all__ = ["FillEdge", "as_index", "check_width"]
+__all__ = ["FillEdge", "as_index", "check_axis", "check_width"]
 
 type FillEdge = Callable[[jax.Array, int, int], jax.Array]
 """Edge-layer filler ``(f, axis, width)`` -> ``f`` extended by ``width`` points on
@@ -34,6 +34,43 @@ def as_index(value: object) -> int | None:
         return operator.index(value)  # type: ignore[arg-type]
     except TypeError:
         return None
+
+
+def check_axis(grid: Grid, f: jax.Array, axis: object) -> int:
+    """Check the arguments ``(f, axis)`` of a stencil or filter and return the axis.
+
+    Parameters
+    ----------
+    grid : Grid
+        The grid of the field.
+    f : jax.Array
+        The field.
+    axis : int
+        The axis to act along: 0, 1 or 2 for ``x1``, ``x2``, ``x3``. A Python or
+        NumPy integer; ``bool`` and traced values are refused, so under
+        ``jax.jit`` the axis must be static.
+
+    Returns
+    -------
+    int
+        The axis as a Python integer.
+
+    Raises
+    ------
+    ValueError
+        If ``axis`` is not 0, 1 or 2, or ``f`` does not have three axes with
+        ``grid.n[axis]`` points along ``axis``.
+    """
+    a = as_index(axis)
+    if a not in (0, 1, 2):
+        raise ValueError(f"axis must be 0, 1 or 2, not {axis!r}")
+    n = grid.n[a]
+    if f.ndim != 3 or f.shape[a] != n:
+        raise ValueError(
+            f"the field must have three axes and n = {n} along {AXES[a]}, "
+            f"as the grid; its shape is {f.shape}"
+        )
+    return a
 
 
 def check_width(grid: Grid, width: int) -> None:
