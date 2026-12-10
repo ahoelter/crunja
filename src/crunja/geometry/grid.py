@@ -73,6 +73,8 @@ class Grid:
                     f"grid x_max must be greater than x_min in {axis}: {b!r} <= {a!r}"
                 )
         dtype = _float_type(self.dtype)
+        # Periodic box: dx = (x_max - x_min) / n, so x_max is not a grid point; it
+        # is the same point as x_min.
         dx = tuple((b - a) / m for a, b, m in zip(x_min, x_max, n, strict=True))
         entries = (("n", n), ("x_min", x_min), ("x_max", x_max), ("dtype", dtype))
         for name, value in entries:
@@ -173,6 +175,8 @@ def coordinates(grid: Grid) -> tuple[jax.Array, jax.Array, jax.Array]:
         ``i = 0, ..., n - 1`` in each direction. They are computed in double
         precision and rounded once to ``grid.dtype``.
     """
+    # x_i = x_min + i · dx in double precision (NumPy), then rounded once to the
+    # grid type, so a float32 grid has no accumulated rounding error.
     x1, x2, x3 = (
         jnp.asarray(x_min + np.arange(n) * dx, dtype=grid.dtype)
         for n, x_min, dx in zip(grid.n, grid.x_min, grid.dx, strict=True)

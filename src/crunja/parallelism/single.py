@@ -63,6 +63,9 @@ def make_fill_edge(grid: Grid) -> FillEdge:
                 f"the field must have {n} points along axis {a}, as the grid; "
                 f"its shape is {f.shape}"
             )
+        # Periodic layer: before the first point come the last w points, after the
+        # last point the first w points:
+        # [f_{n-w}, ..., f_{n-1} | f_0, ..., f_{n-1} | f_0, ..., f_{w-1}].
         before = lax.slice_in_dim(f, n - w, n, axis=a)
         after = lax.slice_in_dim(f, 0, w, axis=a)
         return jnp.concatenate((before, f, after), axis=a)

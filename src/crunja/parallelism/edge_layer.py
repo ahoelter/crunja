@@ -70,6 +70,8 @@ def check_width(grid: Grid, width: int) -> None:
     if w is None or w < 0:
         raise ValueError(f"the edge-layer width must be an integer >= 0, not {width!r}")
     for name, n, active in zip(AXES, grid.n, grid.active, strict=True):
+        # A stencil reads w neighbours on each side, 2w + 1 points in all; with fewer
+        # points along the axis it would read some point twice in a periodic box.
         if active and n < 2 * w + 1:
             raise SettingsError(
                 f"geometry.n: {n} points along {name} are too few for an edge "
