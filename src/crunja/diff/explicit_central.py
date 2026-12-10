@@ -4,11 +4,12 @@ The first derivative at point ``i`` along an axis with spacing ``dx`` is
 
     df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
 
-with the standard coefficients ``c_k`` [1]_, as CRUNA's ``diff_x*_core_o2_e_c_p``
-and ``diff_pen_core_o{4,6}_e_c_p``. As there, the stencil uses integer weights and
-one division, for order 6 ``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with
-``d_k = f_{i+k} - f_{i-k}``; the differences are formed first, so the result equals
-CRUNA's mathematically, not bit for bit, and is exactly zero for a constant field.
+with the standard coefficients ``c_k`` [1]_, [2]_, as CRUNA's
+``diff_x*_core_o2_e_c_p`` and ``diff_pen_core_o{4,6}_e_c_p``. As there, the stencil
+uses integer weights and one division, for order 6
+``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with ``d_k = f_{i+k} - f_{i-k}``; the
+differences are formed first, so the result equals CRUNA's mathematically, not bit
+for bit, and is exactly zero for a constant field.
 The neighbours beyond the ends of the axis come from the edge layer. Along an
 inactive axis (one grid point) the derivative is zero, as CRUNA's empty stencil.
 
@@ -18,6 +19,11 @@ References
    discretization for room acoustic simulation based on the non-linear Euler
    equations", Acta Acustica 8, 75 (2024), https://doi.org/10.1051/aacus/2024071.
    Appendix, eqs. (A1) to (A3).
+.. [2] S. K. Lele, "Compact finite difference schemes with spectral-like
+   resolution", Journal of Computational Physics 103, 16-42 (1992),
+   https://doi.org/10.1016/0021-9991(92)90324-R. Eq. (2.1) with the constraints
+   (2.1.1) to (2.1.3); the explicit central differences are its members without
+   derivatives of the neighbouring points (alpha = beta = 0).
 """
 
 import jax
