@@ -5,7 +5,8 @@ blocks named in the settings, the initial state, the time step and the function 
 advances the state by one step. :func:`advance` runs a block of steps as one
 compiled loop. As in CRUNA's ``main/computation_direct.f90``, a step is one call of
 the time stepper followed by the filter in direction ``x1``, ``x2``, ``x3``, each in
-the steps its interval names.
+the steps its interval names. Unlike there, step ``n`` is computed with the start
+time ``(n - 1) dt``, the time of the state it starts from, not with ``n dt``.
 
 Before the run the CFL number is checked against the stability limit of the scheme.
 For a right-hand side with imaginary eigenvalues, such as central differences in a
@@ -47,7 +48,10 @@ logger = logging.getLogger("crunja")
 
 type Step = Callable[[State, Params, jax.Array], State]
 """Step function ``(state, params, n)`` -> the state after step ``n``; ``n`` counts
-from 1, so step ``n`` starts at the time ``(n - 1) dt``."""
+from 1, so step ``n`` starts at the time ``(n - 1) dt`` and the state after it
+belongs to ``n dt``. CRUNA's ``main/computation_direct.f90`` passes ``n dt`` to the
+time stepper for step ``n``; the two differ only for a right-hand side that depends
+on time."""
 
 # Kind of block -> the settings entry that names it.
 _KEYS = {
@@ -230,7 +234,9 @@ def _make_step(
 
     def step(state: State, params: Params, n: jax.Array) -> State:
         n = jnp.asarray(n)
-        # Step n starts at t = (n - 1) dt.
+        # Step n starts at t = (n - 1) dt, the time of the state it gets: the first
+        # step starts at t = 0. CRUNA passes n dt to its time stepper for the same
+        # step, so a time-dependent right-hand side (a source) is one dt later here.
         t = (n - 1).astype(dtype) * dt
         state = stepper(rhs, state, params, t, dt)
         # Then the filter in direction x1, x2, x3, each when n is a multiple of its
