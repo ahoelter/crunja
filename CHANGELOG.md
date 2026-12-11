@@ -38,3 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Time stepping: the `time` block `rk4`, the classical fourth-order Runge-Kutta scheme,
   as in CRUNA; it states its stability limit on the imaginary axis, `2√2`, for the CFL
   check before a run.
+- Initial condition: the `initial_condition` block `gauss_pulse`, a Gaussian pressure
+  pulse with zero velocity (Sakamoto, 2007, eq. 27); its width is given in grid spacings,
+  its distance is the shortest periodic one, and in 2D and 1D runs it uses the active
+  axes only.
