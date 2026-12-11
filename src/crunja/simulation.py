@@ -1,0 +1,463 @@
+"""Assembly of a run and its compiled time loop.
+
+:func:`build` turns settings into a :class:`Simulation`: the grid, the building
+blocks named in the settings, the initial state, the time step and the function that
+advances the state by one step. :func:`advance` runs a block of steps as one
+compiled loop. As in CRUNA's ``main/computation_direct.f90``, a step is one call of
+the time stepper followed by the filter in direction ``x1``, ``x2``, ``x3``, each in
+the steps its interval names.
+
+Before the run the CFL number is checked against the stability limit of the scheme.
+For a right-hand side with imaginary eigenvalues, such as central differences in a
+periodic box, the largest eigenvalue is ``s_max κ_max sqrt(Σ 1/dx_i²)``, with
+``s_max`` the largest signal speed, ``κ_max`` the largest modified wavenumber of the
+derivative stencil times ``dx`` and the sum over the active axes. The time step is
+stable up to
+
+    dt_max = σ / (s_max κ_max sqrt(Σ 1/dx_i²)),
+
+with ``σ`` the stability limit of the time stepper on the imaginary axis. A time
+step more than 5 % above ``dt_max`` is refused and one above 90 % of it gives a
+warning; the limit is that of the unfiltered scheme, and the filter damps the
+highest wavenumbers, so a run slightly above it can still be stable.
+"""
+
+import functools
+import logging
+import math
+import operator
+import os
+import warnings
+from collections.abc import Callable, Mapping
+from typing import Any, NamedTuple
+
+import jax
+import jax.numpy as jnp
+from jax import lax
+
+from crunja import registry
+from crunja.equations import EquationSet
+from crunja.geometry import Grid, make_grid
+from crunja.settings import Settings, SettingsError, apply_precision, load_settings
+from crunja.state import FieldSpec, Params, State
+
+__all__ = ["Simulation", "Step", "advance", "build"]
+
+logger = logging.getLogger("crunja")
+
+type Step = Callable[[State, Params, jax.Array], State]
+"""Step function ``(state, params, n)`` -> the state after step ``n``; ``n`` counts
+from 1, so step ``n`` starts at the time ``(n - 1) dt``."""
+
+# Kind of block -> the settings entry that names it.
+_KEYS = {
+    "equations": "equations.name",
+    "diff": "discretisation.diff",
+    "time": "discretisation.time",
+    "parallelism": "parallelism.name",
+    "filter": "filter.name",
+    "initial_condition": "initial_condition.name",
+}
+
+# Fractions of the stability limit of the time step: warning above, refusal above.
+_WARN_ABOVE = 0.90
+_REFUSE_ABOVE = 1.05
+
+
+class Simulation(NamedTuple):
+    """A run that is ready to start.
+
+    Attributes
+    ----------
+    settings : Settings
+        The settings of the run.
+    grid : Grid
+        The grid.
+    fields : tuple of FieldSpec
+        The fields of the equations.
+    params : Params
+        The parameters of the equations, such as the background state.
+    state : State
+        The initial state.
+    dt : float
+        The time step in s.
+    cfl : float
+        The CFL number of the run, ``s_max dt / min(dx)`` with the largest signal
+        speed of the initial state and the smallest spacing of the active axes.
+    step : Step
+        ``step(state, params, n)``: the state after step ``n``, counted from 1.
+    """
+
+    settings: Settings
+    grid: Grid
+    fields: tuple[FieldSpec, ...]
+    params: Params
+    state: State
+    dt: float
+    cfl: float
+    step: Step
+
+
+def _lookup(blocks: Mapping[str, Any], kind: str, name: str | None) -> Any:
+    """Return the block passed to ``build`` or the one the settings name."""
+    if kind in blocks:
+        if blocks[kind] is None:
+            hint = (
+                "; for a run without a filter leave out the [filter] section"
+                if kind == "filter"
+                else ""
+            )
+            raise TypeError(
+                f"build() got None for the block {kind!r}; pass the block itself{hint}"
+            )
+        return blocks[kind]
+    try:
+        return registry.get(kind, name)  # type: ignore[arg-type]
+    except registry.UnknownBlockError as err:
+        raise SettingsError(f"{_KEYS[kind]}: {err}") from err
+
+
+def _checked_state(state: Any, equations: EquationSet, grid: Grid) -> State:
+    """Return what an initial condition made, if it fits the equations and the grid."""
+    names = [f.name for f in equations.fields]
+    if not isinstance(state, Mapping) or set(state) != set(names):
+        got = sorted(state) if isinstance(state, Mapping) else type(state).__name__
+        raise ValueError(
+            f"the initial condition must return the fields of the equations, "
+            f"{', '.join(names)}; it returned {got}"
+        )
+    for name in names:
+        shape, dtype = (
+            getattr(state[name], "shape", None),
+            getattr(state[name], "dtype", None),
+        )
+        if shape != grid.n or dtype != grid.dtype:
+            raise ValueError(
+                f"the initial condition must return arrays of shape {grid.n} and type "
+                f"{grid.dtype}; {name} has shape {shape} and type {dtype}"
+            )
+    return {name: jnp.asarray(state[name]) for name in names}
+
+
+def _time_step(
+    settings: Settings, grid: Grid, s_max: float, diff_block: Any, time_block: Any
+) -> tuple[float, float]:
+    """Return the time step and the CFL number, after the stability check."""
+    spacings = [dx for dx, active in zip(grid.dx, grid.active, strict=True) if active]
+    dx_min = min(spacings)
+    given = "dt" if settings.time.cfl is None else "cfl"
+    value = settings.time.dt if settings.time.cfl is None else settings.time.cfl
+    if value is None:  # load_settings gives exactly one of the two
+        raise SettingsError("time: give exactly one of time.cfl and time.dt")
+    dt = (
+        value if given == "dt" else value * dx_min / s_max
+    )  # dt = cfl · min(dx) / s_max
+    cfl = s_max * dt / dx_min
+
+    sigma = getattr(time_block, "imaginary_stability_limit", None)
+    kappa = getattr(diff_block, "max_modified_wavenumber", None)
+    for name, number in (
+        ("imaginary_stability_limit of the time stepper", sigma),
+        ("max_modified_wavenumber of the derivative", kappa),
+    ):
+        if number is not None and not (
+            isinstance(number, int | float) and math.isfinite(number) and number > 0
+        ):
+            raise ValueError(f"the {name} must be a finite number > 0, not {number!r}")
+    if sigma is None or kappa is None:
+        missing = " and ".join(
+            text
+            for text, found in (
+                ("the time stepper states no imaginary_stability_limit", sigma),
+                ("the derivative states no max_modified_wavenumber", kappa),
+            )
+            if found is None
+        )
+        logger.info(
+            "CFL number %.4g (dt = %.6g s); its stability is not checked: %s",
+            cfl,
+            dt,
+            missing,
+        )
+        return dt, cfl
+
+    # Largest stable time step: σ over the largest eigenvalue of the right-hand side,
+    # s_max κ_max sqrt(Σ 1/dx_i²) over the active axes.
+    dt_max = sigma / (s_max * kappa * math.sqrt(sum(1 / dx**2 for dx in spacings)))
+    cfl_max = s_max * dt_max / dx_min
+    logger.info(
+        "CFL number %.4g (dt = %.6g s); the scheme is stable up to %.4g",
+        cfl,
+        dt,
+        cfl_max,
+    )
+    if dt > _REFUSE_ABOVE * dt_max:
+        largest = (
+            f"CFL number is {cfl_max:.3f}"
+            if given == "cfl"
+            else f"time step is {dt_max:.6g} s (CFL number {cfl_max:.3f})"
+        )
+        raise SettingsError(
+            f"time.{given}: {value!r} is above the stability limit of the scheme "
+            f"(CFL number {cfl:.4g}); the largest stable {largest}"
+        )
+    if dt > _WARN_ABOVE * dt_max:
+        warnings.warn(
+            f"the run is at the stability limit of the scheme: CFL number {cfl:.4g}, "
+            f"stable up to {cfl_max:.4g}",
+            UserWarning,
+            stacklevel=3,
+        )
+    return dt, cfl
+
+
+def _make_step(
+    stepper: Any,
+    rhs: Any,
+    filter_: Any,
+    every: tuple[int, int, int],
+    grid: Grid,
+    dt: float,
+) -> Step:
+    """Make the function that advances the state by one step."""
+    dtype = grid.dtype
+    # Directions the filter acts in at all: interval > 0 and more than one point.
+    filtered = [
+        (axis, every[axis])
+        for axis in range(3)
+        if filter_ is not None and every[axis] > 0 and grid.active[axis]
+    ]
+
+    def step(state: State, params: Params, n: jax.Array) -> State:
+        n = jnp.asarray(n)
+        # Step n starts at t = (n - 1) dt.
+        t = (n - 1).astype(dtype) * dt
+        state = stepper(rhs, state, params, t, dt)
+        # Then the filter in direction x1, x2, x3, each when n is a multiple of its
+        # interval.
+        for axis, interval in filtered:
+
+            def apply(s: State, axis: int = axis) -> State:
+                return jax.tree.map(lambda f: filter_(f, axis), s)
+
+            if interval == 1:
+                state = apply(state)
+            else:
+                state = lax.cond(n % interval == 0, apply, lambda s: s, state)
+        return state
+
+    return step
+
+
+def _check_step(step: Step, state: State, params: Params) -> None:
+    """Refuse a step that does not return the fields as it got them.
+
+    The time loop needs the same names, shapes and types after every step; a time
+    stepper or filter that changes them would fail inside the compiled loop with a
+    message that does not name the cause.
+    """
+    after = jax.eval_shape(step, state, params, jnp.asarray(1, jnp.int32))
+    if not isinstance(after, Mapping) or set(after) != set(state):
+        got = sorted(after) if isinstance(after, Mapping) else type(after).__name__
+        raise ValueError(
+            f"one step must return the fields {', '.join(sorted(state))}; the time "
+            f"stepper or the filter returned {got}"
+        )
+    for name, before in state.items():
+        if after[name].shape != before.shape or after[name].dtype != before.dtype:
+            raise ValueError(
+                f"one step must keep the shape and type of every field; {name} has "
+                f"shape {before.shape} and type {before.dtype} before the step, "
+                f"{after[name].shape} and {after[name].dtype} after it; check the "
+                "time stepper and the filter"
+            )
+
+
+def build(
+    settings: Settings | str | os.PathLike[str] | Mapping[str, Any], **blocks: Any
+) -> Simulation:
+    """Assemble a run from its settings.
+
+    Parameters
+    ----------
+    settings : Settings, path or Mapping
+        The settings, already loaded, or a settings file or mapping for
+        :func:`crunja.load_settings`.
+    **blocks
+        Building blocks that replace the ones the settings name, one keyword per
+        kind: ``equations``, ``diff``, ``filter``, ``time``, ``initial_condition``
+        and ``parallelism``. Each holds the block itself, as it would be registered.
+        A ``filter`` block for settings without a ``[filter]`` section gets no
+        options and acts in every step and direction.
+
+    Returns
+    -------
+    Simulation
+        The grid, the fields, the parameters, the initial state, the time step, the
+        CFL number and the step function.
+
+    Raises
+    ------
+    SettingsError
+        If the settings are invalid, name a block that is not registered, give a
+        grid without an axis of more than one point or too small for the stencils,
+        or a time step more than 5 % above the stability limit of the scheme.
+    TypeError
+        If a keyword is not one of the kinds above.
+    ValueError
+        If the initial condition does not return the fields of the equations as
+        arrays of the grid's shape and type, if one step does not keep the names,
+        shapes and types of the fields, or if a block states a stability limit or
+        a modified wavenumber that is not a finite number > 0.
+
+    Warns
+    -----
+    UserWarning
+        If the time step is above 90 % of the stability limit of the scheme.
+
+    Notes
+    -----
+    The precision of the settings is applied first; ``"double"`` turns on JAX's
+    64-bit switch. The CFL number and the stability limit are logged at level INFO
+    of the logger ``crunja``, which shows them only if logging is configured. The
+    stability limit is only checked if the time stepper states its
+    ``imaginary_stability_limit`` and the derivative its
+    ``max_modified_wavenumber``. It is the limit of the unfiltered scheme in a
+    periodic box for the signal speed of the initial state.
+    """
+    unknown = sorted(set(blocks) - set(_KEYS))
+    if unknown:
+        raise TypeError(
+            f"build() got unknown block keywords: {', '.join(unknown)}; "
+            f"valid keywords: {', '.join(_KEYS)}"
+        )
+    if not isinstance(settings, Settings):
+        settings = load_settings(settings)
+    dtype = apply_precision(settings.precision)
+    grid = make_grid(settings.geometry, dtype)
+    if not any(grid.active):
+        raise SettingsError(
+            f"geometry.n: {grid.n} has no axis with more than one grid point"
+        )
+
+    equations: EquationSet = _lookup(blocks, "equations", settings.equations.name)
+    diff_block = _lookup(blocks, "diff", settings.diff)
+    stepper = _lookup(blocks, "time", settings.time_stepper)
+    make_fill_edge = _lookup(blocks, "parallelism", settings.parallelism)
+    initial_condition = _lookup(
+        blocks, "initial_condition", settings.initial_condition.name
+    )
+    fill_edge = make_fill_edge(grid)
+    diff = diff_block(grid, fill_edge)
+    filter_ = None
+    if settings.filter is not None or "filter" in blocks:
+        spec = settings.filter
+        make_filter = _lookup(blocks, "filter", None if spec is None else spec.name)
+        filter_ = make_filter({} if spec is None else spec.options, grid, fill_edge)
+
+    params = equations.make_params(settings.material, grid)
+    rhs = equations.make_rhs(grid, diff)
+    state = _checked_state(
+        initial_condition(grid, equations, params, settings.initial_condition.options),
+        equations,
+        grid,
+    )
+
+    s_max = float(equations.max_signal_speed(state, params))
+    if not math.isfinite(s_max) or s_max <= 0:
+        raise ValueError(
+            f"the equations give a largest signal speed of {s_max!r} for the initial "
+            "state; it must be a finite number > 0"
+        )
+    dt, cfl = _time_step(settings, grid, s_max, diff_block, stepper)
+    step = _make_step(stepper, rhs, filter_, settings.filter_every, grid, dt)
+    _check_step(step, state, params)
+    return Simulation(
+        settings=settings,
+        grid=grid,
+        fields=tuple(equations.fields),
+        params=params,
+        state=state,
+        dt=dt,
+        cfl=cfl,
+        step=step,
+    )
+
+
+@functools.lru_cache(maxsize=16)
+def _compiled_loop(
+    step: Step, n_steps: int
+) -> Callable[[State, Params, jax.Array], State]:
+    """Return the compiled loop of ``n_steps`` steps of a step function.
+
+    The cache is small on purpose: a compiled loop keeps its step function alive, and
+    with it the grid and the blocks of a run. A run needs one or two entries.
+    """
+
+    @jax.jit
+    def loop(state: State, params: Params, first_step: jax.Array) -> State:
+        def body(state: State, n: jax.Array) -> tuple[State, None]:
+            return step(state, params, n), None
+
+        # The numbers of the steps of this block: first_step, first_step + 1, ...
+        numbers = first_step + jnp.arange(n_steps, dtype=jnp.int32)
+        state, _ = lax.scan(body, state, numbers)
+        return state
+
+    return loop
+
+
+def advance(
+    step: Step, state: State, params: Params, first_step: int, n_steps: int
+) -> State:
+    """Advance the state by a block of steps in one compiled loop.
+
+    Parameters
+    ----------
+    step : Step
+        The step function of a :class:`Simulation`.
+    state : State
+        The state before step ``first_step``.
+    params : Params
+        The parameters of the equations.
+    first_step : int
+        The number of the first step of the block; the steps of a run count from 1.
+    n_steps : int
+        The number of steps, >= 0.
+
+    Returns
+    -------
+    State
+        The state after step ``first_step + n_steps - 1``.
+
+    Raises
+    ------
+    ValueError
+        If ``first_step`` or ``n_steps`` is not an integer, or ``n_steps`` is
+        negative.
+
+    Notes
+    -----
+    The loop is compiled once per step function and ``n_steps``; ``first_step``,
+    the state and the parameters may change between calls without compiling again.
+    The compiled loops of the 16 most recent combinations are kept.
+
+    The loop can be differentiated in reverse mode, for example with ``jax.grad``
+    with respect to the parameters or the state; the memory this needs grows in
+    proportion to ``n_steps``.
+    """
+    try:
+        if isinstance(n_steps, bool) or isinstance(first_step, bool):
+            raise TypeError
+        n_steps, first_step = operator.index(n_steps), operator.index(first_step)
+    except TypeError:
+        raise ValueError(
+            "first_step and n_steps must be integers, "
+            f"not {first_step!r} and {n_steps!r}"
+        ) from None
+    if n_steps < 0:
+        raise ValueError(f"n_steps must be >= 0, not {n_steps!r}")
+    # A fixed integer type, so that every first_step uses the same compiled loop.
+    return _compiled_loop(step, n_steps)(
+        state, params, jnp.asarray(first_step, jnp.int32)
+    )
