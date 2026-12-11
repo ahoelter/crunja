@@ -40,10 +40,11 @@ from typing import Any
 import jax.numpy as jnp
 import numpy as np
 
+from crunja.equations import EquationSet
 from crunja.geometry import Grid
 from crunja.registry import register
 from crunja.settings import AXES, SettingsError
-from crunja.state import FieldSpec, State, zeros_state
+from crunja.state import Params, State, zeros_state
 
 __all__ = ["gauss_pulse"]
 
@@ -100,7 +101,10 @@ def _center(options: Mapping[str, Any], grid: Grid) -> tuple[float, float, float
 
 @register("initial_condition", "gauss_pulse")
 def gauss_pulse(
-    grid: Grid, fields: Sequence[FieldSpec], options: Mapping[str, Any]
+    grid: Grid,
+    equations: EquationSet,
+    params: Params,
+    options: Mapping[str, Any],
 ) -> State:
     """Make a Gaussian pressure pulse with all other fields zero.
 
@@ -108,15 +112,21 @@ def gauss_pulse(
     ----------
     grid : Grid
         The grid; the box is periodic in every direction.
-    fields : sequence of FieldSpec
-        The fields of the equations; one of them must be ``pressure``.
+    equations : EquationSet
+        The equations; one of their fields must be ``pressure``, which holds the
+        pulse as a pressure perturbation, as in the linear acoustic equations.
+    params : Params
+        The background state of the equations. Not used yet; equations whose state
+        holds full quantities, such as the Euler equations, will need it to add the
+        pulse to the background.
     options : Mapping
         ``center``, ``amplitude`` and ``gauss_width``, see the module.
 
     Returns
     -------
     State
-        One array of shape ``grid.n`` and type ``grid.dtype`` per field.
+        One array of shape ``grid.n`` and type ``grid.dtype`` per field of
+        ``equations``.
 
     Raises
     ------
@@ -136,7 +146,7 @@ def gauss_pulse(
                 f"initial_condition.{key}: unknown option; known options: "
                 f"{', '.join(_OPTIONS)}"
             )
-    by_name = {f.name: f for f in fields}
+    by_name = {f.name: f for f in equations.fields}
     if "pressure" not in by_name:
         raise SettingsError(
             "initial_condition.name: gauss_pulse needs a field named pressure; the "
@@ -186,6 +196,6 @@ def gauss_pulse(
         )
     rounded = jnp.asarray(pressure, dtype=grid.dtype)
 
-    state = zeros_state(grid, fields)
+    state = zeros_state(grid, equations.fields)
     state["pressure"] = rounded
     return state

@@ -6,11 +6,17 @@ import numpy as np
 import pytest
 
 from crunja import registry
-from crunja.equations.linear_acoustic_p_u import FIELDS
+from crunja.equations.linear_acoustic_p_u import FIELDS, LINEAR_ACOUSTIC_P_U
 from crunja.geometry import coordinates, make_grid
 from crunja.initial_condition import InitialCondition
 from crunja.initial_condition.gauss_pulse import gauss_pulse
-from crunja.settings import Geometry, SettingsError, apply_precision, load_settings
+from crunja.settings import (
+    Geometry,
+    SettingsError,
+    apply_precision,
+    load_settings,
+    resolve_material,
+)
 from crunja.state import FieldSpec
 
 
@@ -18,11 +24,20 @@ def grid_of(n, dtype=np.float32, x_min=(0.0, 0.0, 0.0), x_max=(1.0, 1.0, 1.0)):
     return make_grid(Geometry(n, x_min, x_max), dtype)
 
 
-def quiet(grid, fields=FIELDS, options=None):
+EQ = LINEAR_ACOUSTIC_P_U
+PARAMS: dict = {}  # the pulse does not read the background state yet
+
+
+def with_fields(fields):
+    """A test equation set with other fields than the linear acoustic one."""
+    return EQ._replace(fields=tuple(fields))
+
+
+def quiet(grid, equations=EQ, options=None):
     """The pulse without the warning about its width."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        return gauss_pulse(grid, fields, {} if options is None else options)
+        return gauss_pulse(grid, equations, PARAMS, {} if options is None else options)
 
 
 def test_is_registered():
@@ -129,13 +144,13 @@ def test_other_fields_zero_and_dtype(precision):
 def test_warns_when_pulse_too_wide():
     # n = 64³, gauss_width 10: sigma = 10/64, 4 sigma = 0.625 > half the box (0.5).
     with pytest.warns(UserWarning, match="does not fit"):
-        gauss_pulse(grid_of((64, 64, 64)), FIELDS, {})
+        gauss_pulse(grid_of((64, 64, 64)), EQ, PARAMS, {})
 
 
 def test_no_warning_when_the_pulse_fits():
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        gauss_pulse(grid_of((96, 96, 96)), FIELDS, {"gauss_width": 10})
+        gauss_pulse(grid_of((96, 96, 96)), EQ, PARAMS, {"gauss_width": 10})
 
 
 @pytest.mark.parametrize(
@@ -174,7 +189,7 @@ def test_errors(options, match):
 def test_needs_a_pressure_field():
     fields = (FieldSpec("density", (0.0, 0.0, 0.0), "kg/m³"),)
     with pytest.raises(SettingsError, match=r"^initial_condition\.name: .*pressure"):
-        quiet(grid_of((32, 32, 32)), fields=fields)
+        quiet(grid_of((32, 32, 32)), equations=with_fields(fields))
 
 
 def test_pulse_in_2d(precision):
@@ -208,9 +223,11 @@ def test_follows_the_position_of_the_pressure_field():
     grid = grid_of((32, 32, 32))
     shifted = (FieldSpec("pressure", (0.5, 0.0, 0.0), "Pa"), *FIELDS[1:])
     p = np.asarray(
-        quiet(grid, fields=shifted, options={"center": [0.5 + 0.5 / 32, 0.5, 0.5]})[
-            "pressure"
-        ]
+        quiet(
+            grid,
+            equations=with_fields(shifted),
+            options={"center": [0.5 + 0.5 / 32, 0.5, 0.5]},
+        )["pressure"]
     )
     assert p[16, 16, 16] == pytest.approx(10.0, rel=1e-6)
 
@@ -236,7 +253,7 @@ def test_options_as_they_come_from_the_settings(minimal_settings):
     )
     options = load_settings(minimal_settings).initial_condition.options
     assert isinstance(options["center"], tuple)
-    p = np.asarray(gauss_pulse(grid_of((32, 32, 32)), FIELDS, options)["pressure"])
+    p = np.asarray(gauss_pulse(grid_of((32, 32, 32)), EQ, PARAMS, options)["pressure"])
     assert p[0, 0, 0] == pytest.approx(3.0, rel=1e-6)  # (0, 1, 0) is the node (0, 0, 0)
 
 
@@ -255,7 +272,7 @@ def test_warning_ignores_inactive_axes():
     grid = grid_of((96, 96, 1), x_max=(1.0, 1.0, 1e-3))
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        gauss_pulse(grid, FIELDS, {})
+        gauss_pulse(grid, EQ, PARAMS, {})
 
 
 def test_warning_names_the_numbers():
@@ -263,7 +280,7 @@ def test_warning_names_the_numbers():
         UserWarning,
         match=r"4 sigma = 0\.625 m exceeds half the shortest box length, 0\.5 m",
     ):
-        gauss_pulse(grid_of((64, 64, 64)), FIELDS, {})
+        gauss_pulse(grid_of((64, 64, 64)), EQ, PARAMS, {})
 
 
 @pytest.mark.parametrize("axis", [1, 2])
@@ -274,10 +291,23 @@ def test_follows_the_position_along_each_axis(axis):
     centre = [0.5, 0.5, 0.5]
     centre[axis] += 0.5 / 32
     shifted = (FieldSpec("pressure", tuple(position), "Pa"), *FIELDS[1:])
-    p = np.asarray(quiet(grid, fields=shifted, options={"center": centre})["pressure"])
+    p = np.asarray(
+        quiet(grid, equations=with_fields(shifted), options={"center": centre})[
+            "pressure"
+        ]
+    )
     assert p[16, 16, 16] == pytest.approx(10.0, rel=1e-6)
 
 
 def test_returns_jax_arrays():
     state = quiet(grid_of((16, 16, 16)))
     assert all(isinstance(v, jax.Array) for v in state.values())
+
+
+def test_takes_the_equations_and_their_params(precision):
+    # As build will call it: the equation set and its background state.
+    grid = grid_of((32, 32, 32), apply_precision(precision))
+    params = EQ.make_params(resolve_material(), grid)
+    state = gauss_pulse(grid, EQ, params, {"gauss_width": 3})
+    assert set(state) == {f.name for f in EQ.fields}
+    assert float(state["pressure"].max()) == pytest.approx(10.0, rel=1e-6)
