@@ -72,7 +72,7 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     Examples
     --------
     >>> @register("initial_condition", "my_pulse")  # doctest: +SKIP
-    ... def my_pulse(grid, fields, options): ...
+    ... def my_pulse(grid, equations, params, options): ...
     """
     _check_kind(kind)
     if not isinstance(name, str) or not name:

@@ -57,7 +57,7 @@ jobs:
         run: uv run pytest -m "not slow"
       - name: Run all tests, including the slow ones
         if: ${{ matrix.python == '3.12' && matrix.x64 == '1' }}
-        run: uv run pytest
+        run: uv run pytest -m ""
 
   package:
     name: Build and install the package
