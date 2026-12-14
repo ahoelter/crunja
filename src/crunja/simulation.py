@@ -81,8 +81,8 @@ class Simulation(NamedTuple):
         The fields of the equations.
     params : Params
         The parameters of the equations, such as the background state.
-    state : State
-        The initial state.
+    initial_state : State
+        The state the run starts from.
     dt : float
         The time step in s.
     cfl : float
@@ -96,7 +96,7 @@ class Simulation(NamedTuple):
     grid: Grid
     fields: tuple[FieldSpec, ...]
     params: Params
-    state: State
+    initial_state: State
     dt: float
     cfl: float
     step: Step
@@ -383,7 +383,7 @@ def build(
         grid=grid,
         fields=tuple(equations.fields),
         params=params,
-        state=state,
+        initial_state=state,
         dt=dt,
         cfl=cfl,
         step=step,

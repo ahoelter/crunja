@@ -82,7 +82,7 @@ def plane_wave_error(settings, axis):
     k = 2 * math.pi
     sim = build(settings, initial_condition=plane_wave_block(axis, k))
     steps = sim.settings.time.steps
-    state = advance(sim.step, sim.state, sim.params, 1, steps)
+    state = advance(sim.step, sim.initial_state, sim.params, 1, steps)
     exact, _ = plane_wave(
         nodes(sim.grid, axis),
         steps * sim.dt,
@@ -154,9 +154,11 @@ def test_build_returns_a_simulation(minimal_settings, precision):
     assert isinstance(sim, Simulation)
     assert sim.grid.n == (16, 16, 16) and sim.grid.dtype == dtype
     assert tuple(f.name for f in sim.fields) == NAMES
-    assert set(sim.state) == set(NAMES) and set(sim.params) == {"rho0", "c0"}
-    assert all(v.shape == (16, 16, 16) and v.dtype == dtype for v in sim.state.values())
-    assert float(sim.state["pressure"].max()) == pytest.approx(10.0, rel=1e-6)
+    assert set(sim.initial_state) == set(NAMES) and set(sim.params) == {"rho0", "c0"}
+    assert all(
+        v.shape == (16, 16, 16) and v.dtype == dtype for v in sim.initial_state.values()
+    )
+    assert float(sim.initial_state["pressure"].max()) == pytest.approx(10.0, rel=1e-6)
     assert isinstance(sim.dt, float) and isinstance(sim.cfl, float)
     assert sim.settings.time.steps == 10
 
@@ -199,7 +201,7 @@ def test_block_passed_directly_replaces_name(minimal_settings):
     s["initial_condition"]["name"] = "no_such_block"
     sim = build(s, initial_condition=noise_block(3))
     expected = np.random.default_rng(3).standard_normal((16, 16, 16)).astype(np.float32)
-    np.testing.assert_array_equal(np.asarray(sim.state["pressure"]), expected)
+    np.testing.assert_array_equal(np.asarray(sim.initial_state["pressure"]), expected)
 
 
 def test_user_registered_block_by_name(minimal_settings):
@@ -213,7 +215,7 @@ def test_user_registered_block_by_name(minimal_settings):
         registry._REGISTRY["initial_condition"].clear()
         registry._REGISTRY["initial_condition"].update(saved)
     expected = np.random.default_rng(4).standard_normal((16, 16, 16)).astype(np.float32)
-    np.testing.assert_array_equal(np.asarray(sim.state["pressure"]), expected)
+    np.testing.assert_array_equal(np.asarray(sim.initial_state["pressure"]), expected)
 
 
 @pytest.mark.parametrize(
@@ -453,8 +455,8 @@ def test_stability_limit_is_sharp(minimal_settings, diff, limit):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             sim = build(s, initial_condition=noise_block(5))
-        state = advance(sim.step, sim.state, sim.params, 1, 200)
-        return energy(state) / energy(sim.state)
+        state = advance(sim.step, sim.initial_state, sim.params, 1, 200)
+        return energy(state) / energy(sim.initial_state)
 
     assert growth(0.98) <= 1.0 + 1e-9
     assert growth(1.04) > 1e6
@@ -471,11 +473,11 @@ def test_advance_matches_python_loop(minimal_settings, precision):
         every=(1, 2, 3),
     )
     sim = build(s)
-    looped = sim.state
+    looped = sim.initial_state
     step = jax.jit(sim.step)
     for n in range(1, 6):
         looped = step(looped, sim.params, n)
-    advanced = advance(sim.step, sim.state, sim.params, 1, 5)
+    advanced = advance(sim.step, sim.initial_state, sim.params, 1, 5)
     for name in NAMES:
         scale = float(jnp.max(jnp.abs(looped[name]))) + 1e-30
         np.testing.assert_allclose(
@@ -490,8 +492,8 @@ def test_advance_in_two_parts_equals_one(minimal_settings):
     # As a run does between two snapshots: the step numbers go on, also for the filter.
     s = case(minimal_settings, filter_="explicit_central_o6", every=(2, 3, 1))
     sim = build(s)
-    once = advance(sim.step, sim.state, sim.params, 1, 6)
-    half = advance(sim.step, sim.state, sim.params, 1, 3)
+    once = advance(sim.step, sim.initial_state, sim.params, 1, 6)
+    half = advance(sim.step, sim.initial_state, sim.params, 1, 3)
     twice = advance(sim.step, half, sim.params, 4, 3)
     for name in NAMES:
         np.testing.assert_array_equal(np.asarray(once[name]), np.asarray(twice[name]))
@@ -499,9 +501,9 @@ def test_advance_in_two_parts_equals_one(minimal_settings):
 
 def test_advance_of_zero_steps_returns_the_state(minimal_settings):
     sim = build(case(minimal_settings))
-    same = advance(sim.step, sim.state, sim.params, 1, 0)
+    same = advance(sim.step, sim.initial_state, sim.params, 1, 0)
     np.testing.assert_array_equal(
-        np.asarray(same["pressure"]), np.asarray(sim.state["pressure"])
+        np.asarray(same["pressure"]), np.asarray(sim.initial_state["pressure"])
     )
 
 
@@ -511,7 +513,7 @@ def test_advance_of_zero_steps_returns_the_state(minimal_settings):
 def test_advance_refuses_invalid_step_numbers(minimal_settings, first_step, n_steps):
     sim = build(case(minimal_settings))
     with pytest.raises(ValueError, match="n_steps"):
-        advance(sim.step, sim.state, sim.params, first_step, n_steps)
+        advance(sim.step, sim.initial_state, sim.params, first_step, n_steps)
 
 
 def test_advance_compiles_once_for_every_first_step(minimal_settings):
@@ -525,7 +527,7 @@ def test_advance_compiles_once_for_every_first_step(minimal_settings):
 
     sim = build(case(minimal_settings), time=stepper)
     traces.clear()  # build traces the step once to check it
-    state = advance(sim.step, sim.state, sim.params, 1, 3)
+    state = advance(sim.step, sim.initial_state, sim.params, 1, 3)
     state = advance(sim.step, state, sim.params, 4, 3)
     state = advance(
         sim.step, state, {**sim.params, "c0": 2 * sim.params["c0"]}, np.int64(7), 3
@@ -563,8 +565,8 @@ def test_step_passes_the_start_time_of_the_step(minimal_settings):
 
     sim = build(case(minimal_settings, steps=1, dt=1.0e-5), time=stepper)
     seen.clear()  # build traces the step once to check it
-    sim.step(sim.state, sim.params, 1)
-    sim.step(sim.state, sim.params, 4)
+    sim.step(sim.initial_state, sim.params, 1)
+    sim.step(sim.initial_state, sim.params, 4)
     (t1, dt1), (t4, _) = seen
     assert float(t1) == 0.0 and t1.dtype == np.float32 and dt1 == 1.0e-5
     assert float(t4) == pytest.approx(3.0e-5, rel=1e-6)
@@ -575,8 +577,8 @@ def test_filter_schedule(minimal_settings):
     # filter removes it: with every = 2 it survives step 1 and is gone after step 2.
     s = case(minimal_settings, filter_="explicit_central_o6", every=(2, 2, 2))
     sim = build(s, initial_condition=odd_even_block(0))
-    after_1 = advance(sim.step, sim.state, sim.params, 1, 1)
-    after_2 = advance(sim.step, sim.state, sim.params, 1, 2)
+    after_1 = advance(sim.step, sim.initial_state, sim.params, 1, 1)
+    after_2 = advance(sim.step, sim.initial_state, sim.params, 1, 2)
     assert float(jnp.max(jnp.abs(after_1["pressure"]))) == pytest.approx(1.0, abs=1e-5)
     assert float(jnp.max(jnp.abs(after_2["pressure"]))) < 1e-5
 
@@ -585,7 +587,7 @@ def test_filter_interval_of_three(minimal_settings):
     s = case(minimal_settings, filter_="explicit_central_o6", every=(1, 1, 3))
     sim = build(s, initial_condition=odd_even_block(2))
     for n_steps, expected in ((1, 1.0), (2, 1.0), (3, 0.0), (5, 0.0)):
-        state = advance(sim.step, sim.state, sim.params, 1, n_steps)
+        state = advance(sim.step, sim.initial_state, sim.params, 1, n_steps)
         assert float(jnp.max(jnp.abs(state["pressure"]))) == pytest.approx(
             expected, abs=1e-5
         )
@@ -604,7 +606,7 @@ def test_filter_block_without_a_filter_section(minimal_settings):
     sim = build(
         case(minimal_settings), filter=make_filter, initial_condition=odd_even_block(1)
     )
-    state = advance(sim.step, sim.state, sim.params, 1, 1)
+    state = advance(sim.step, sim.initial_state, sim.params, 1, 1)
     assert seen == [{}]
     assert float(jnp.max(jnp.abs(state["pressure"]))) < 1e-5
 
@@ -613,15 +615,15 @@ def test_filter_off_in_one_direction(minimal_settings):
     s = case(minimal_settings, filter_="explicit_central_o6", every=(1, 0, 1))
     survives = build(s, initial_condition=odd_even_block(1))
     removed = build(s, initial_condition=odd_even_block(0))
-    state = advance(survives.step, survives.state, survives.params, 1, 3)
+    state = advance(survives.step, survives.initial_state, survives.params, 1, 3)
     assert float(jnp.max(jnp.abs(state["pressure"]))) == pytest.approx(1.0, abs=1e-5)
-    state = advance(removed.step, removed.state, removed.params, 1, 3)
+    state = advance(removed.step, removed.initial_state, removed.params, 1, 3)
     assert float(jnp.max(jnp.abs(state["pressure"]))) < 1e-5
 
 
 def test_no_filter_section_means_no_filter(minimal_settings):
     sim = build(case(minimal_settings), initial_condition=odd_even_block(0))
-    state = advance(sim.step, sim.state, sim.params, 1, 3)
+    state = advance(sim.step, sim.initial_state, sim.params, 1, 3)
     assert float(jnp.max(jnp.abs(state["pressure"]))) == pytest.approx(1.0, abs=1e-5)
 
 
@@ -635,7 +637,7 @@ def test_single_precision_stays_single_with_x64_on(minimal_settings, precision):
         every=(1, 2, 1),
     )
     sim = build(s)
-    state = advance(sim.step, sim.state, sim.params, 1, 4)
+    state = advance(sim.step, sim.initial_state, sim.params, 1, 4)
     assert all(v.dtype == dtype for v in state.values())
     assert all(v.dtype == dtype for v in sim.params.values())
 
@@ -652,7 +654,7 @@ def test_gradient_through_advance_is_finite_and_nonzero(minimal_settings):
     sim = build(s)
 
     def energy(c0):
-        state = advance(sim.step, sim.state, {**sim.params, "c0": c0}, 1, 5)
+        state = advance(sim.step, sim.initial_state, {**sim.params, "c0": c0}, 1, 5)
         return jnp.sum(state["pressure"] ** 2)
 
     g = jax.grad(energy)(sim.params["c0"])
@@ -750,8 +752,8 @@ def test_2d_run_equals_3d_run_constant_along_x3(minimal_settings):
     full = build(
         case(minimal_settings, n=(32, 32, 12), **kwargs), initial_condition=block
     )
-    state_2d = advance(flat.step, flat.state, flat.params, 1, 10)
-    state_3d = advance(full.step, full.state, full.params, 1, 10)
+    state_2d = advance(flat.step, flat.initial_state, flat.params, 1, 10)
+    state_3d = advance(full.step, full.initial_state, full.params, 1, 10)
     for name in NAMES:
         scale = float(jnp.max(jnp.abs(state_2d[name]))) or 1.0
         np.testing.assert_allclose(
