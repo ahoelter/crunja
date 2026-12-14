@@ -1,0 +1,149 @@
+"""The types of an output format and the reader of a run folder."""
+
+import os
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+
+from crunja import registry
+from crunja.geometry import Grid
+from crunja.settings import Settings
+from crunja.state import FieldSpec, State
+
+__all__ = ["OutputFormat", "RunData", "Snapshots", "read"]
+
+type Snapshots = int | slice | Sequence[int] | None
+"""Which snapshots to read: one number, a slice, several numbers, or all (None)."""
+
+
+class RunData(NamedTuple):
+    """The output of a run, as read back from its folder.
+
+    Attributes
+    ----------
+    settings : dict
+        The resolved settings of the run; :func:`crunja.load_settings` takes them.
+    version : str
+        The crunja version that wrote the output.
+    run_info : dict of str to float
+        Numbers about the run that the settings do not hold, such as the time step
+        ``dt`` and the CFL number ``cfl``.
+    x1, x2, x3 : numpy.ndarray
+        Coordinates of the grid points along each direction, in m.
+    time : numpy.ndarray
+        Time of each snapshot read, in s.
+    step : numpy.ndarray
+        Number of the time step after which each snapshot was taken; 0 is the
+        initial state.
+    fields : dict of str to numpy.ndarray
+        The fields read, each of shape ``(n_snapshots, n1, n2, n3)``.
+    """
+
+    settings: dict[str, Any]
+    version: str
+    run_info: dict[str, float]
+    x1: np.ndarray
+    x2: np.ndarray
+    x3: np.ndarray
+    time: np.ndarray
+    step: np.ndarray
+    fields: dict[str, np.ndarray]
+
+
+class OutputFormat(NamedTuple):
+    """An ``io`` block: how a run writes its snapshots and how they are read back.
+
+    Attributes
+    ----------
+    file_name : str
+        The file the format writes into the run folder; :func:`read` finds the
+        format of a run folder by it.
+    create : callable
+        ``create(run_dir, settings, grid, fields, run_info)`` starts the output of a
+        run in the folder ``run_dir``: the settings, the grid, which of the
+        ``fields`` (a sequence of :class:`~crunja.state.FieldSpec`) are written, and
+        ``run_info``, a mapping of names to numbers such as ``dt`` and ``cfl``.
+    append : callable
+        ``append(run_dir, state, t, step)`` adds the snapshot of ``state`` at time
+        ``t`` after time step ``step``.
+    read : callable
+        ``read(run_dir, *, fields=None, snapshots=None)`` returns a
+        :class:`RunData`, as :func:`read` describes.
+    """
+
+    file_name: str
+    create: Callable[
+        [
+            str | os.PathLike[str],
+            Settings,
+            Grid,
+            Sequence[FieldSpec],
+            Mapping[str, float],
+        ],
+        None,
+    ]
+    append: Callable[[str | os.PathLike[str], State, float, int], None]
+    read: Callable[..., RunData]
+
+
+def read(
+    run_dir: str | os.PathLike[str],
+    *,
+    fields: Sequence[str] | None = None,
+    snapshots: Snapshots = None,
+) -> RunData:
+    """Read the output of a run from its folder.
+
+    The output format is found from the files in the folder: each registered
+    ``io`` block names the file it writes (``snapshots.h5`` for ``hdf5``).
+
+    Parameters
+    ----------
+    run_dir : str or path-like
+        The folder of the run.
+    fields : sequence of str, optional
+        Names of the fields to read; all stored fields if None.
+    snapshots : int, slice or sequence of int, optional
+        Which snapshots to read, counted from 0 in the order they were written;
+        negative numbers count from the last. All snapshots if None. The result
+        keeps the snapshot axis, also for a single number.
+
+    Returns
+    -------
+    RunData
+        The settings, coordinates, times, steps and the fields read.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the folder does not exist or holds no output of a registered format.
+    ValueError
+        If the folder holds the output of more than one format.
+    KeyError
+        If a requested field is not stored.
+    IndexError
+        If a requested snapshot does not exist.
+    """
+    folder = Path(run_dir)
+    if not folder.is_dir():
+        raise FileNotFoundError(f"no run folder {str(folder)!r}")
+    formats = [
+        block
+        for block in (registry.get("io", name) for name in registry.available("io"))
+        if isinstance(block, OutputFormat)
+    ]
+    file_names = [f.file_name for f in formats]
+    found = [f for f in formats if (folder / f.file_name).exists()]
+    if not found:
+        raise FileNotFoundError(
+            f"no output in {str(folder)!r}: none of {', '.join(sorted(file_names))}"
+        )
+    if len(found) > 1:
+        raise ValueError(
+            f"{str(folder)!r} holds the output of several formats "
+            f"({', '.join(f.file_name for f in found)}); read it with the read of "
+            "one of them"
+        )
+    return found[0].read(folder, fields=fields, snapshots=snapshots)

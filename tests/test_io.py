@@ -1,0 +1,439 @@
+import json
+import math
+import subprocess
+import sys
+
+import h5py
+import jax.numpy as jnp
+import numpy as np
+import pytest
+
+import crunja
+from crunja import io, registry
+from crunja.equations.linear_acoustic_p_u import FIELDS
+from crunja.geometry import coordinates, make_grid
+from crunja.io import OutputFormat, RunData
+from crunja.io.hdf5 import FILE_NAME, HDF5
+from crunja.settings import PRECISIONS, SettingsError, load_settings
+from crunja.state import FieldSpec
+
+NAMES = [spec.name for spec in FIELDS]
+RUN_INFO = {"dt": 1.25e-5, "cfl": 0.5}
+
+
+def setup(minimal_settings, precision="single", fields=None):
+    """Settings and a small grid with unequal sizes; ``fields`` sets ``io.fields``."""
+    minimal_settings["geometry"]["n"] = [4, 5, 6]
+    minimal_settings["discretisation"]["precision"] = precision
+    if fields is None:
+        del minimal_settings["io"]["fields"]
+    else:
+        minimal_settings["io"]["fields"] = fields
+    settings = load_settings(minimal_settings)
+    return settings, make_grid(settings.geometry, PRECISIONS[precision])
+
+
+def random_state(grid, seed):
+    rng = np.random.default_rng(seed)
+    return {
+        name: jnp.asarray(rng.standard_normal(grid.n), grid.dtype) for name in NAMES
+    }
+
+
+def write(run_dir, settings, grid, steps=(0, 20, 40), fields=FIELDS):
+    """Create the file and append one random state per step; return the states."""
+    HDF5.create(run_dir, settings, grid, fields, RUN_INFO)
+    states = []
+    for i, step in enumerate(steps):
+        state = random_state(grid, i)
+        HDF5.append(run_dir, state, step * RUN_INFO["dt"], step)
+        states.append(state)
+    return states
+
+
+# --- the format as a building block ---------------------------------------------------
+
+
+def test_registered_as_io_hdf5():
+    assert registry.get("io", "hdf5") is HDF5
+    assert isinstance(HDF5, OutputFormat)
+    assert HDF5.file_name == FILE_NAME == "snapshots.h5"
+
+
+def test_exports():
+    assert crunja.read is io.read
+
+
+# --- writing and reading back ---------------------------------------------------------
+
+
+def test_round_trip(minimal_settings, tmp_path, precision):
+    settings, grid = setup(minimal_settings, precision)
+    states = write(tmp_path, settings, grid)
+
+    data = io.read(tmp_path)
+
+    assert isinstance(data, RunData)
+    assert set(data.fields) == set(NAMES)
+    for name in NAMES:
+        assert data.fields[name].dtype == grid.dtype
+        assert data.fields[name].shape == (3, 4, 5, 6)
+        for k, state in enumerate(states):
+            np.testing.assert_array_equal(data.fields[name][k], np.asarray(state[name]))
+    np.testing.assert_array_equal(data.step, [0, 20, 40])
+    np.testing.assert_array_equal(data.time, [0.0, 20 * 1.25e-5, 40 * 1.25e-5])
+    assert data.time.dtype == np.float64 and data.step.dtype == np.int64
+    for axis, x in enumerate((data.x1, data.x2, data.x3)):
+        assert x.dtype == grid.dtype
+        np.testing.assert_array_equal(x, np.asarray(coordinates(grid)[axis]))
+    assert data.version == crunja.__version__
+    assert data.run_info == RUN_INFO
+    # The stored settings are the resolved settings and load again to the same run.
+    assert data.settings == json.loads(json.dumps(settings.resolved))
+    assert load_settings(data.settings) == settings
+
+
+def test_file_describes_itself(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    fields = (*FIELDS[:1], FieldSpec("velocity_1", (0.5, 0.0, 0.0), "m/s"))
+    HDF5.create(tmp_path, settings, grid, fields, RUN_INFO)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f.attrs["format_version"] == 1
+        assert f.attrs["crunja_version"] == crunja.__version__
+        assert f.attrs["precision"] == "single"
+        assert f.attrs["dt"] == RUN_INFO["dt"] and f.attrs["cfl"] == RUN_INFO["cfl"]
+        assert json.loads(f.attrs["settings_json"])["geometry"]["n"] == [4, 5, 6]
+        assert f["fields/pressure"].attrs["unit"] == "Pa"
+        assert list(f["fields/velocity_1"].attrs["position"]) == [0.5, 0.0, 0.0]
+        assert f["grid/x1"].attrs["unit"] == "m"
+        # One snapshot per chunk, growing along the first axis.
+        assert f["fields/pressure"].chunks == (1, 4, 5, 6)
+        assert f["fields/pressure"].maxshape == (None, 4, 5, 6)
+
+
+def test_create_makes_the_folder(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    run_dir = tmp_path / "runs" / "first"
+    HDF5.create(run_dir, settings, grid, FIELDS, RUN_INFO)
+    assert (run_dir / FILE_NAME).is_file()
+
+
+def test_create_refuses_existing_file(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+    with pytest.raises(FileExistsError, match="snapshots.h5.*earlier output"):
+        HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    assert io.read(tmp_path).step.tolist() == [0, 20, 40]
+
+
+def test_file_valid_after_each_append(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    assert io.read(tmp_path).fields["pressure"].shape == (0, 4, 5, 6)
+    for k in range(3):
+        state = random_state(grid, k)
+        HDF5.append(tmp_path, state, k * 1e-3, k)
+        data = io.read(tmp_path)
+        assert data.step.tolist() == list(range(k + 1))
+        np.testing.assert_array_equal(data.fields["pressure"][-1], state["pressure"])
+
+
+def test_append_survives_an_open_reader(minimal_settings, tmp_path):
+    # A second process holds the file open for reading with HDF5's default file
+    # locking, as a notebook or a file viewer does; the run must still append.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0,))
+    reader = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, h5py\n"
+            "f = h5py.File(sys.argv[1], 'r')\n"
+            "print('open', flush=True)\n"
+            "sys.stdin.readline()\n"
+            "f.close()\n",
+            str(tmp_path / FILE_NAME),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert reader.stdout.readline().strip() == "open"
+        state = random_state(grid, 7)
+        HDF5.append(tmp_path, state, 1e-3, 1)
+        HDF5.append(tmp_path, state, 2e-3, 2)
+    finally:
+        reader.communicate("close\n", timeout=60)
+    assert reader.returncode == 0
+    data = io.read(tmp_path)
+    assert data.step.tolist() == [0, 1, 2]
+    np.testing.assert_array_equal(data.fields["velocity_3"][2], state["velocity_3"])
+
+
+# --- what is written ------------------------------------------------------------------
+
+
+def test_field_selection(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings, fields=["pressure", "velocity_2"])
+    states = write(tmp_path, settings, grid)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert set(f["fields"]) == {"pressure", "velocity_2"}
+    data = io.read(tmp_path)
+    assert set(data.fields) == {"pressure", "velocity_2"}
+    np.testing.assert_array_equal(data.fields["velocity_2"][1], states[1]["velocity_2"])
+    with pytest.raises(KeyError, match="velocity_1.*pressure, velocity_2"):
+        io.read(tmp_path, fields=["velocity_1"])
+
+
+def test_unknown_field_in_settings(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings, fields=["pressure", "density"])
+    with pytest.raises(SettingsError, match=r"^io\.fields: .*density.*velocity_3"):
+        HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    assert not (tmp_path / FILE_NAME).exists()
+
+
+@pytest.mark.parametrize(
+    "run_info",
+    [
+        {"dt": 1e-5, "precision": 1.0},  # the name of a fixed attribute
+        {"dt": float("nan")},
+        {"dt": "1e-5"},
+        {"": 1.0},
+    ],
+)
+def test_invalid_run_info_is_refused(minimal_settings, tmp_path, run_info):
+    settings, grid = setup(minimal_settings)
+    with pytest.raises(ValueError, match="run_info"):
+        HDF5.create(tmp_path, settings, grid, FIELDS, run_info)
+    assert not (tmp_path / FILE_NAME).exists()
+
+
+def test_append_refuses_a_state_that_does_not_fit(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0, 1))
+    good = random_state(grid, 3)
+    cases = [
+        ({k: v for k, v in good.items() if k != "velocity_2"}, 2e-3, 2, "velocity_2"),
+        ({**good, "pressure": good["pressure"][:-1]}, 2e-3, 2, "shape"),
+        ({**good, "pressure": good["pressure"].astype(np.float16)}, 2e-3, 2, "type"),
+        (good, 2e-3, 1, "step"),  # not after the last stored step
+        (good, float("inf"), 2, "time"),
+    ]
+    for state, t, step, word in cases:
+        with pytest.raises(ValueError, match=word):
+            HDF5.append(tmp_path, state, t, step)
+    with pytest.raises(TypeError):
+        HDF5.append(tmp_path, good, 2e-3, 2.5)  # a step number is an integer
+    # Nothing of the refused snapshots was written.
+    assert io.read(tmp_path).step.tolist() == [0, 1]
+
+
+def test_append_to_a_missing_file(tmp_path, minimal_settings):
+    _, grid = setup(minimal_settings)
+    with pytest.raises(FileNotFoundError, match="snapshots.h5"):
+        HDF5.append(tmp_path, random_state(grid, 0), 0.0, 0)
+
+
+# --- what is read ---------------------------------------------------------------------
+
+
+def test_read_only_the_requested_fields(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    states = write(tmp_path, settings, grid)
+    data = io.read(tmp_path, fields=["velocity_2"])
+    assert list(data.fields) == ["velocity_2"]
+    np.testing.assert_array_equal(data.fields["velocity_2"][2], states[2]["velocity_2"])
+    with pytest.raises(TypeError, match="sequence of names"):
+        io.read(tmp_path, fields="pressure")
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "expected"),
+    [
+        (-1, [3]),
+        (0, [0]),
+        (slice(0, 2), [0, 1]),
+        (slice(None, None, -2), [3, 1]),
+        (slice(5, 9), []),
+        ([0, 2], [0, 2]),
+        ([2, 0, 2], [2, 0, 2]),
+        (np.array([1, -1]), [1, 3]),
+        (np.int64(1), [1]),
+    ],
+)
+def test_snapshot_selection(minimal_settings, tmp_path, snapshots, expected):
+    settings, grid = setup(minimal_settings)
+    states = write(tmp_path, settings, grid, steps=(0, 1, 2, 3))
+    data = io.read(tmp_path, snapshots=snapshots)
+    assert data.step.tolist() == expected
+    assert data.fields["pressure"].shape == (len(expected), 4, 5, 6)
+    for k, index in enumerate(expected):
+        np.testing.assert_array_equal(
+            data.fields["pressure"][k], states[index]["pressure"]
+        )
+        assert data.time[k] == index * RUN_INFO["dt"]
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "error"),
+    [
+        (4, IndexError),
+        (-5, IndexError),
+        ([0, 4], IndexError),
+        (True, TypeError),
+        (1.0, TypeError),
+        ([0.5], TypeError),
+        ("0", TypeError),
+    ],
+)
+def test_invalid_snapshot_selection(minimal_settings, tmp_path, snapshots, error):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0, 1, 2, 3))
+    with pytest.raises(error, match="snapshot"):
+        io.read(tmp_path, snapshots=snapshots)
+
+
+@pytest.mark.parametrize(
+    "grown", [["fields/pressure"], ["time", "step"], ["time", "fields/velocity_3"]]
+)
+def test_incomplete_last_snapshot_is_left_out(minimal_settings, tmp_path, grown):
+    # An append that stopped half-way (a crash, or a reader that looked at the file
+    # in the middle of an append) has grown some datasets and not others.
+    settings, grid = setup(minimal_settings)
+    states = write(tmp_path, settings, grid, steps=(0, 1))
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        for name in grown:
+            f[name].resize(3, axis=0)
+    data = io.read(tmp_path)
+    assert data.step.tolist() == [0, 1] and data.time.shape == (2,)
+    assert all(field.shape[0] == 2 for field in data.fields.values())
+    # The next append writes over the incomplete snapshot.
+    HDF5.append(tmp_path, states[0], 2e-3, 2)
+    data = io.read(tmp_path)
+    assert data.step.tolist() == [0, 1, 2]
+    for name in NAMES:
+        assert data.fields[name].shape[0] == 3
+        np.testing.assert_array_equal(data.fields[name][2], states[0][name])
+
+
+def test_newer_format_version_is_refused(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        f.attrs["format_version"] = 2
+    with pytest.raises(ValueError, match="format version 2"):
+        io.read(tmp_path)
+
+
+def test_read_missing_run(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no run folder .*no-run"):
+        io.read(tmp_path / "no-run")
+    with pytest.raises(FileNotFoundError, match="snapshots.h5"):
+        io.read(tmp_path)  # a folder without output
+
+
+def test_read_finds_a_registered_format_by_its_file(tmp_path, monkeypatch):
+    def read(run_dir, *, fields=None, snapshots=None):
+        return ("other", run_dir, fields, snapshots)
+
+    other = OutputFormat("other.dat", lambda *a: None, lambda *a: None, read)
+    monkeypatch.setitem(registry._REGISTRY["io"], "other", other)
+    # A block that is not an OutputFormat names no file and is passed over.
+    monkeypatch.setitem(registry._REGISTRY["io"], "plain", lambda *a: None)
+    (tmp_path / "other.dat").touch()
+    assert io.read(tmp_path, fields=["pressure"], snapshots=-1) == (
+        "other",
+        tmp_path,
+        ["pressure"],
+        -1,
+    )
+    # Output of two formats in one folder: the reader cannot choose.
+    (tmp_path / FILE_NAME).touch()
+    with pytest.raises(ValueError, match="other.dat.*snapshots.h5|snapshots.h5.*other"):
+        io.read(tmp_path)
+
+
+def test_time_of_a_snapshot_is_kept_exactly(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    t = math.pi * 1e-4
+    HDF5.append(tmp_path, random_state(grid, 0), t, 12)
+    assert io.read(tmp_path).time[0] == t
+
+
+def test_failed_create_leaves_no_file(minimal_settings, tmp_path, monkeypatch):
+    settings, grid = setup(minimal_settings)
+
+    def broken(grid):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("crunja.io.hdf5.coordinates", broken)
+    with pytest.raises(RuntimeError, match="disk full"):
+        HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    assert not (tmp_path / FILE_NAME).exists()
+
+
+def test_snapshot_never_written_is_left_out(minimal_settings, tmp_path):
+    # Every dataset was grown, but the append stopped before it wrote the time, which
+    # it writes last: the snapshot is not complete.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0, 1))
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        for name in ("time", "step", *(f"fields/{n}" for n in NAMES)):
+            f[name].resize(3, axis=0)
+    data = io.read(tmp_path)
+    assert data.step.tolist() == [0, 1] and data.fields["pressure"].shape[0] == 2
+
+
+def test_incomplete_field_that_is_not_read_does_not_matter(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0, 1))
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        f["fields/velocity_1"].resize(1, axis=0)
+    assert io.read(tmp_path, fields=["pressure"]).step.tolist() == [0, 1]
+    assert io.read(tmp_path).step.tolist() == [0]
+    assert io.read(tmp_path, fields=[]).fields == {}
+
+
+def test_handle_open_in_the_same_process_is_named(minimal_settings, tmp_path):
+    # HDF5 shares a file between handles of one process, and refuses to open it
+    # without locking next to a handle with locking: the error must say so.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0,))
+    with h5py.File(tmp_path / FILE_NAME, "r"):
+        with pytest.raises(OSError, match="open in this process.*close it"):
+            HDF5.append(tmp_path, random_state(grid, 1), 1e-3, 1)
+        with pytest.raises(OSError, match="open in this process.*close it"):
+            io.read(tmp_path)
+    assert io.read(tmp_path).step.tolist() == [0]
+
+
+def test_file_of_another_program_is_named(tmp_path):
+    with h5py.File(tmp_path / FILE_NAME, "w") as f:
+        f["data"] = np.zeros(3)
+    with pytest.raises(ValueError, match="not a crunja snapshot file"):
+        io.read(tmp_path)
+
+
+def test_run_info_takes_numbers_of_any_kind(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    run_info = {"dt": jnp.asarray(1e-5, jnp.float32), "cfl": np.float64(0.5), "n": 3}
+    HDF5.create(tmp_path, settings, grid, FIELDS, run_info)
+    stored = io.read(tmp_path).run_info
+    assert stored == {"dt": float(np.float32(1e-5)), "cfl": 0.5, "n": 3.0}
+
+
+def test_text_attribute_is_not_run_info(minimal_settings, tmp_path):
+    # A later crunja may add text attributes; they are no run information.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0,))
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        f.attrs["note"] = "added later"
+    assert io.read(tmp_path).run_info == RUN_INFO
+
+
+def test_snapshot_as_a_zero_dimensional_array(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+    assert io.read(tmp_path, snapshots=np.array(-1)).step.tolist() == [40]

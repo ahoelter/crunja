@@ -385,7 +385,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "h5py" },
+    { name = "h5py", specifier = ">=3.5" },
     { name = "jax", specifier = ">=0.12" },
     { name = "jax", extras = ["cuda12"], marker = "extra == 'cuda12'" },
     { name = "jax", extras = ["cuda13"], marker = "extra == 'cuda13'" },
