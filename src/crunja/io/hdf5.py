@@ -151,7 +151,7 @@ def create(
         If ``run_info`` has an entry that is not a finite number, or a name that is
         taken.
     FileExistsError
-        If the file exists; earlier output is never written over.
+        If the file exists; whoever starts the run decides whether to remove it.
     """
     path = Path(run_dir) / FILE_NAME
     specs = {spec.name: spec for spec in fields}
@@ -164,9 +164,7 @@ def create(
         )
     info = _run_info(run_info)
     if path.exists():
-        raise FileExistsError(
-            f"{str(path)!r} exists; a run does not write over earlier output"
-        )
+        raise FileExistsError(f"{str(path)!r} exists; remove this earlier output first")
     path.parent.mkdir(parents=True, exist_ok=True)
 
     f = _open(path, "x")  # "x": fails if the file appeared in the meantime
