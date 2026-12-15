@@ -6,13 +6,15 @@ from crunja import (  # noqa: F401
     equations,
     filter,
     initial_condition,
+    io,
     parallelism,
     time,
 )
+from crunja.io import read
 from crunja.registry import register
 from crunja.settings import load_settings
 from crunja.simulation import Simulation, advance, build
 
-__all__ = ["Simulation", "advance", "build", "load_settings", "register"]
+__all__ = ["Simulation", "advance", "build", "load_settings", "read", "register"]
 
 __version__ = "0.1.0.dev0"

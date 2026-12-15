@@ -51,4 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   limit of the scheme, from the largest signal speed, the stencil's largest modified
   wavenumber and the time stepper's limit on the imaginary axis; a time step more than
   5 % above the limit is refused, one above 90 % of it gives a warning.
+- Output: the `io` block `hdf5` writes the snapshots of a run to one self-describing
+  file `snapshots.h5` in the run folder (fields under their names with unit and position,
+  grid coordinates, time and step of each snapshot, the resolved settings, the crunja
+  version, the time step and the CFL number); `settings.io.fields` selects the fields
+  written. The file is complete after every snapshot and is used without HDF5 file
+  locking, so a program that holds it open for reading cannot stop a run.
+  Snapshots above 1 GiB are stored in several chunks, so that HDF5 1.x can write and
+  read them too.
+  `crunja.read` reads the output of a run folder back, only the requested fields and
+  snapshots.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.
