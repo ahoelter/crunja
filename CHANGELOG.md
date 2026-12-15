@@ -61,4 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read them too.
   `crunja.read` reads the output of a run folder back, only the requested fields and
   snapshots.
+- Run: `crunja.run` runs a case from a settings file, a mapping or loaded settings and
+  writes the initial state, the state after every `snapshot_every` steps and the last one
+  to the run folder. The output of an earlier run is replaced, or kept with an error if
+  `overwrite = false`; an error before the first step never costs an earlier result. The
+  run stops when a field has a value that is NaN or infinite, and keeps the snapshots up
+  to then.
+- Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
+  and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.
