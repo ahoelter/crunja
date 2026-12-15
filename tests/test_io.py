@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import math
 import subprocess
@@ -12,7 +13,7 @@ import crunja
 from crunja import io, registry
 from crunja.equations.linear_acoustic_p_u import FIELDS
 from crunja.geometry import coordinates, make_grid
-from crunja.io import OutputFormat, RunData
+from crunja.io import OutputFormat, RunData, hdf5
 from crunja.io.hdf5 import FILE_NAME, HDF5
 from crunja.settings import PRECISIONS, SettingsError, load_settings
 from crunja.state import FieldSpec
@@ -109,6 +110,59 @@ def test_file_describes_itself(minimal_settings, tmp_path):
         # One snapshot per chunk, growing along the first axis.
         assert f["fields/pressure"].chunks == (1, 4, 5, 6)
         assert f["fields/pressure"].maxshape == (None, 4, 5, 6)
+
+
+@pytest.mark.parametrize(
+    ("n", "dtype", "chunk"),
+    [
+        ((4, 5, 6), np.float32, (4, 5, 6)),
+        ((1024, 512, 512), np.float32, (1024, 512, 512)),  # 1 GiB, the limit
+        ((1025, 512, 512), np.float32, (513, 512, 512)),  # halves, not 1024 + 1
+        ((1024, 1024, 1024), np.float32, (256, 1024, 1024)),
+        ((1024, 1024, 1024), np.float64, (128, 1024, 1024)),
+        ((2, 40000, 40000), np.float32, (1, 6667, 40000)),  # x1 alone does not do
+        ((1, 40000, 40000), np.float32, (1, 6667, 40000)),
+        ((40000, 1, 40000), np.float32, (6667, 1, 40000)),
+        ((1, 1, 2**29), np.float32, (1, 1, 2**28)),
+    ],
+)
+def test_large_snapshots_are_split_into_chunks(n, dtype, chunk):
+    # HDF5 1.x has no chunks of 4 GiB or more.
+    assert hdf5._chunk_shape(n, np.dtype(dtype)) == chunk
+    assert math.prod(chunk) * np.dtype(dtype).itemsize <= 2**30
+
+
+def test_file_for_a_large_grid(minimal_settings, tmp_path):
+    # No snapshot is written, so the file stays small.
+    settings, _ = setup(minimal_settings)
+    geometry = dataclasses.replace(settings.geometry, n=(1024, 1024, 1024))
+    grid = make_grid(geometry, jnp.float32)
+    HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f["fields/pressure"].shape == (0, 1024, 1024, 1024)
+        assert f["fields/pressure"].chunks == (1, 256, 1024, 1024)
+
+
+@pytest.mark.parametrize(
+    ("max_bytes", "chunk"),
+    [
+        (3 * 5 * 6 * 4, (2, 5, 6)),  # 4 = 2 + 2 along x1
+        (2 * 6 * 4, (1, 2, 6)),  # 5 = 2 + 2 + 1 along x2: the last chunk is not full
+        (4 * 4, (1, 1, 3)),
+    ],
+)
+def test_round_trip_with_split_snapshots(
+    minimal_settings, tmp_path, monkeypatch, max_bytes, chunk
+):
+    monkeypatch.setattr(hdf5, "_MAX_CHUNK_BYTES", max_bytes)
+    settings, grid = setup(minimal_settings)
+    states = write(tmp_path, settings, grid)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f["fields/pressure"].chunks == (1, *chunk)
+    data = io.read(tmp_path)
+    for name in NAMES:
+        for k, state in enumerate(states):
+            np.testing.assert_array_equal(data.fields[name][k], np.asarray(state[name]))
 
 
 def test_create_makes_the_folder(minimal_settings, tmp_path):

@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version, the time step and the CFL number); `settings.io.fields` selects the fields
   written. The file is complete after every snapshot and is used without HDF5 file
   locking, so a program that holds it open for reading cannot stop a run.
+  Snapshots above 1 GiB are stored in several chunks, so that HDF5 1.x can write and
+  read them too.
   `crunja.read` reads the output of a run folder back, only the requested fields and
   snapshots.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

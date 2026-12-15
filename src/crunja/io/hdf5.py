@@ -9,8 +9,12 @@ Layout of the file (format version 1):
   run's precision, unit ``m``;
 - ``time`` (float64) and ``step`` (int64): one entry per snapshot;
 - ``fields/<name>``: shape ``(n_snapshots, n1, n2, n3)`` in the run's precision,
-  growing along the first axis, one snapshot per chunk, with the attributes
-  ``unit`` and ``position`` of the field.
+  growing along the first axis, with the attributes ``unit`` and ``position`` of the
+  field.
+
+A snapshot of a field is one chunk of the dataset, or several if it is larger than
+1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are blocks
+inside the file; HDF5 puts them together when the data is read.
 
 Only ``fields/`` holds snapshots, so other field data, such as a full record for a
 restart, can be added next to it later.
@@ -53,6 +57,9 @@ FORMAT_VERSION = 1
 # Attributes of the file that are not run information.
 _FIXED_ATTRIBUTES = ("crunja_version", "format_version", "precision", "settings_json")
 
+# Largest chunk of a field; HDF5 1.x needs less than 4 GiB.
+_MAX_CHUNK_BYTES = 2**30
+
 _PRECISION_OF = {np.dtype(np.float32): "single", np.dtype(np.float64): "double"}
 
 
@@ -94,6 +101,23 @@ def _run_info(run_info: Mapping[str, float]) -> dict[str, float]:
             raise ValueError(f"run_info: {name} must be a finite number, not {value!r}")
         checked[name] = number
     return checked
+
+
+def _chunk_shape(n: Sequence[int], dtype: np.dtype) -> tuple[int, ...]:
+    """Split the grid into equal chunks of at most ``_MAX_CHUNK_BYTES``.
+
+    The grid is split along ``x1``, where a chunk is contiguous in memory, and along
+    ``x2`` and then ``x3`` only if a single layer is still too large. The parts are
+    equal up to rounding, because HDF5 stores the chunk at the end of an axis in full
+    size.
+    """
+    chunk = list(n)
+    for axis in range(len(chunk)):
+        layer = math.prod(chunk) // chunk[axis] * dtype.itemsize  # bytes
+        layers = max(_MAX_CHUNK_BYTES // layer, 1)  # that fit into one chunk
+        parts = math.ceil(n[axis] / layers)
+        chunk[axis] = math.ceil(n[axis] / parts)
+    return tuple(chunk)
 
 
 def create(
@@ -162,14 +186,14 @@ def create(
         )
         f.create_dataset("step", (0,), np.int64, maxshape=(None,), chunks=True)
         for name in selected:
-            # Grows by one snapshot per append; one snapshot per chunk, so writing
-            # or reading a snapshot touches one chunk.
+            # Grows by one snapshot per append; no chunk holds more than one snapshot,
+            # so an append never writes into an earlier one.
             dataset = f.create_dataset(
                 f"fields/{name}",
                 (0, *grid.n),
                 grid.dtype,
                 maxshape=(None, *grid.n),
-                chunks=(1, *grid.n),
+                chunks=(1, *_chunk_shape(grid.n, np.dtype(grid.dtype))),
             )
             dataset.attrs["unit"] = specs[name].unit
             dataset.attrs["position"] = np.asarray(specs[name].position, np.float64)
