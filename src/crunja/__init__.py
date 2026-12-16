@@ -13,8 +13,8 @@ from crunja import (  # noqa: F401
 from crunja.io import read
 from crunja.registry import register
 from crunja.settings import load_settings
-from crunja.simulation import Simulation, advance, build
+from crunja.simulation import Simulation, advance, build, run
 
-__all__ = ["Simulation", "advance", "build", "load_settings", "read", "register"]
+__all__ = ["Simulation", "advance", "build", "load_settings", "read", "register", "run"]
 
 __version__ = "0.1.0.dev0"

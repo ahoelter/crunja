@@ -3,7 +3,8 @@
 :func:`build` turns settings into a :class:`Simulation`: the grid, the building
 blocks named in the settings, the initial state, the time step and the function that
 advances the state by one step. :func:`advance` runs a block of steps as one
-compiled loop. As in CRUNA's ``main/computation_direct.f90``, a step is one call of
+compiled loop, and :func:`run` a whole case, from its settings to the output in the
+run folder. As in CRUNA's ``main/computation_direct.f90``, a step is one call of
 the time stepper followed by the filter in direction ``x1``, ``x2``, ``x3``, each in
 the steps its interval names. Unlike there, step ``n`` is computed with the start
 time ``(n - 1) dt``, the time of the state it starts from, not with ``n dt``.
@@ -28,8 +29,10 @@ import logging
 import math
 import operator
 import os
+import tempfile
 import warnings
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import jax
@@ -39,10 +42,11 @@ from jax import lax
 from crunja import registry
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
+from crunja.io import OutputFormat
 from crunja.settings import Settings, SettingsError, apply_precision, load_settings
 from crunja.state import FieldSpec, Params, State
 
-__all__ = ["Simulation", "Step", "advance", "build"]
+__all__ = ["Simulation", "Step", "advance", "build", "run"]
 
 logger = logging.getLogger("crunja")
 
@@ -397,7 +401,7 @@ def _compiled_loop(
     """Return the compiled loop of ``n_steps`` steps of a step function.
 
     The cache is small on purpose: a compiled loop keeps its step function alive, and
-    with it the grid and the blocks of a run. A run needs one or two entries.
+    with it the grid and the blocks of a run. A run needs at most three entries.
     """
 
     @jax.jit
@@ -467,3 +471,132 @@ def advance(
     return _compiled_loop(step, n_steps)(
         state, params, jnp.asarray(first_step, jnp.int32)
     )
+
+
+def _output_format(name: str) -> OutputFormat:
+    """Return the output format the settings name."""
+    try:
+        block = registry.get("io", name)
+    except registry.UnknownBlockError as err:
+        raise SettingsError(f"io.format: {err}") from err
+    if not isinstance(block, OutputFormat):
+        raise SettingsError(
+            f"io.format: the block {name!r} is not an OutputFormat, but "
+            f"{type(block).__name__}"
+        )
+    return block
+
+
+def _create_output(output: OutputFormat, sim: Simulation) -> Path:
+    """Start the output of a run in its folder; return the folder."""
+    folder = Path(sim.settings.io.directory)
+    file = folder / output.file_name
+    info = {"dt": sim.dt, "cfl": sim.cfl}
+    if not file.exists():
+        output.create(folder, sim.settings, sim.grid, sim.fields, info)
+        return folder
+    if not sim.settings.io.overwrite:
+        raise FileExistsError(
+            f"{str(file)!r} exists and io.overwrite is false; choose another "
+            "io.directory or remove the file"
+        )
+    logger.info("replacing the output of an earlier run, %s", file)
+    # The new file is made next to the old one and then takes its place, so an error
+    # in between does not cost the earlier result.
+    with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder) as new:
+        output.create(new, sim.settings, sim.grid, sim.fields, info)
+        (Path(new) / output.file_name).replace(file)
+    return folder
+
+
+@jax.jit
+def _all_finite(state: State) -> dict[str, jax.Array]:
+    """Tell for each field whether all its values are finite."""
+    return {name: jnp.isfinite(field).all() for name, field in state.items()}
+
+
+def _not_finite(state: State) -> str:
+    """Return the names of the fields with a value that is NaN or infinite."""
+    finite = jax.device_get(_all_finite(state))
+    return ", ".join(name for name in state if not finite[name])
+
+
+def run(
+    settings: Settings | str | os.PathLike[str] | Mapping[str, Any], **blocks: Any
+) -> Path:
+    """Run a case and write its snapshots to the run folder.
+
+    The snapshots are the initial state, the state after every
+    ``io.snapshot_every`` steps and the state after the last step.
+
+    Parameters
+    ----------
+    settings : Settings, path or Mapping
+        The settings, already loaded, or a settings file or mapping for
+        :func:`crunja.load_settings`.
+    **blocks
+        Building blocks that replace the ones the settings name, as for
+        :func:`build`. The output records the settings, not these blocks.
+
+    Returns
+    -------
+    pathlib.Path
+        The run folder, ``io.directory``; :func:`crunja.read` reads it.
+
+    Raises
+    ------
+    SettingsError
+        If the settings are invalid or name an unknown block, output format or field,
+        or if the time step is refused.
+    TypeError, ValueError
+        If a block is passed under an unknown keyword or does not do what a block of
+        its kind must; see :func:`build`.
+    FileExistsError
+        If the folder holds the output of an earlier run and ``io.overwrite`` is
+        false. Otherwise that output is replaced; other files in the folder stay.
+    FloatingPointError
+        If a field has a value that is NaN or infinite. The fields are checked every
+        ``io.progress_every`` steps and before each snapshot is written, so the
+        snapshots up to then are kept.
+
+    Notes
+    -----
+    The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
+    block ends earlier where a snapshot is due. After each block the fields are checked
+    and the progress is logged, at level INFO of the logger ``crunja``.
+
+    An earlier output is replaced only after the new run has been assembled and its
+    file created.
+    """
+    sim = build(settings, **blocks)
+    output = _output_format(sim.settings.io.format)
+    state = sim.initial_state
+    if names := _not_finite(state):
+        raise FloatingPointError(
+            f"the initial state has values that are not finite in {names}"
+        )
+    folder = _create_output(output, sim)
+    output.append(folder, state, 0.0, 0)
+
+    steps = sim.settings.time.steps
+    done = last_snapshot = 0
+    while done < steps:
+        # One block of steps, up to the next message or the next snapshot.
+        next_snapshot = min(last_snapshot + sim.settings.io.snapshot_every, steps)
+        n_steps = min(sim.settings.io.progress_every, next_snapshot - done)
+        state = advance(sim.step, state, sim.params, done + 1, n_steps)
+        if names := _not_finite(state):
+            key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
+            raise FloatingPointError(
+                f"values are not finite at step {done + n_steps} in {names}; they "
+                f"arose after step {done}, and the last snapshot kept is that of step "
+                f"{last_snapshot} in {str(folder)!r}. If the run is unstable, reduce "
+                f"{key} (CFL number {sim.cfl:.4g}), use a filter or improve the setup "
+                "and the code."
+            )
+        done += n_steps
+        if done == next_snapshot:
+            output.append(folder, state, done * sim.dt, done)
+            last_snapshot = done
+        logger.info("step %d of %d, t = %.6g s", done, steps, done * sim.dt)
+    return folder

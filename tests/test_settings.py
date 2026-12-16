@@ -480,6 +480,7 @@ def test_resolved_holds_the_defaults(minimal_settings):
         "directory": "output",
         "snapshot_every": 100,
         "overwrite": True,
+        "progress_every": 100,
     }
     assert r["material"]["c0"] == pytest.approx(math.sqrt(1.4 * 101325.0 / 1.204))
 
@@ -495,6 +496,31 @@ def test_resolved_loads_to_the_same_settings(minimal_settings, optional, materia
         minimal_settings["material"] = material
     s = load_settings(minimal_settings)
     assert load_settings(json.loads(json.dumps(s.resolved))) == s
+
+
+# --- progress
+
+
+@pytest.mark.parametrize("value", ["left out", None])
+def test_progress_every_is_100_by_default(minimal_settings, value):
+    minimal_settings["time"]["steps"] = 30  # the default does not depend on the steps
+    if value is None:
+        minimal_settings["io"]["progress_every"] = None
+    assert load_settings(minimal_settings).io.progress_every == 100
+
+
+def test_progress_every_is_read_and_stored(minimal_settings):
+    minimal_settings["io"]["progress_every"] = 7
+    s = load_settings(minimal_settings)
+    assert s.io.progress_every == 7 and s.resolved["io"]["progress_every"] == 7
+    assert load_settings(json.loads(json.dumps(s.resolved))) == s
+
+
+@pytest.mark.parametrize("value", [0, -1, 2.0, True, "often"])
+def test_progress_every_must_be_a_positive_integer(minimal_settings, value):
+    minimal_settings["io"]["progress_every"] = value
+    with pytest.raises(SettingsError, match=r"io\.progress_every: must"):
+        load_settings(minimal_settings)
 
 
 # --- precision
