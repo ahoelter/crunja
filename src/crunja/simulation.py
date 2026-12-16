@@ -589,7 +589,8 @@ def run(
                 f"values are not finite at step {done + n_steps} in {names}; they "
                 f"arose after step {done}, the last snapshot kept in "
                 f"{str(folder)!r}. If the run is unstable, reduce {key} "
-                f"(CFL number {sim.cfl:.4g}) or use a filter"
+                f"(CFL number {sim.cfl:.4g}), use a filter or improve the setup and "
+                "the code."
             )
         done += n_steps
         output.append(folder, state, done * sim.dt, done)
