@@ -50,9 +50,6 @@ __all__ = ["Simulation", "Step", "advance", "build", "run"]
 
 logger = logging.getLogger("crunja")
 
-# Steps between two progress messages of a run if the settings name no interval.
-_PROGRESS_EVERY = 100
-
 type Step = Callable[[State, Params, jax.Array], State]
 """Step function ``(state, params, n)`` -> the state after step ``n``; ``n`` counts
 from 1, so step ``n`` starts at the time ``(n - 1) dt`` and the state after it
@@ -564,10 +561,9 @@ def run(
 
     Notes
     -----
-    The steps run in blocks of ``io.progress_every`` steps, 100 if it is not set, each
-    one compiled loop; a block ends earlier where a snapshot is due. After each block
-    the fields are checked and the progress is logged, at level INFO of the logger
-    ``crunja``.
+    The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
+    block ends earlier where a snapshot is due. After each block the fields are checked
+    and the progress is logged, at level INFO of the logger ``crunja``.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -583,12 +579,11 @@ def run(
     output.append(folder, state, 0.0, 0)
 
     steps = sim.settings.time.steps
-    progress_every = sim.settings.io.progress_every or _PROGRESS_EVERY
     done = last_snapshot = 0
     while done < steps:
         # One block of steps, up to the next message or the next snapshot.
         next_snapshot = min(last_snapshot + sim.settings.io.snapshot_every, steps)
-        n_steps = min(progress_every, next_snapshot - done)
+        n_steps = min(sim.settings.io.progress_every, next_snapshot - done)
         state = advance(sim.step, state, sim.params, done + 1, n_steps)
         if names := _not_finite(state):
             key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
