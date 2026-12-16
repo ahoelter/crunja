@@ -7,9 +7,10 @@ whose message starts with the key it concerns, such as ``geometry.n``.
 
 The sections ``[equations]``, ``[initial_condition]`` and ``[filter]`` select a
 building block by ``name``; their other keys are passed to the block as options
-and are checked by the block. All other sections have a fixed set of keys, and an
-unknown key or section is an error. Block names are checked against the registry
-when the run is built, not here, so that blocks registered after loading count.
+and are checked when the run is built, which also records every option the block
+asks for. All other sections have a fixed set of keys, and an unknown key or section
+is an error. Block names are checked against the registry when the run is built, not
+here, so that blocks registered after loading count.
 """
 
 import math
@@ -106,10 +107,13 @@ class BlockSpec:
     Attributes
     ----------
     name : str
-        Name under which the block is registered.
+        Name under which the block is registered; in the settings of a
+        :class:`crunja.Simulation`, ``passed directly: module.name`` for a block
+        passed directly.
     options : Mapping[str, Any]
-        All other keys of the section, unchanged; the block checks them and owns
-        their defaults.
+        All other keys of the section. From :func:`load_settings` they are the given
+        ones; the settings of a :class:`crunja.Simulation` hold every option the
+        block asked for, with its defaults.
     """
 
     name: str
@@ -238,8 +242,8 @@ class Settings:
     resolved : Mapping[str, Any]
         All of the above as a JSON-serialisable mapping in the layout of the
         settings file, with the defaults of this module filled in; loading it
-        again gives equal settings. Defaults of block options are not included:
-        the blocks own them.
+        again gives equal settings. Defaults of block options are known only to the
+        blocks: :func:`crunja.build` adds them, see :class:`crunja.Simulation`.
     """
 
     equations: BlockSpec
@@ -286,6 +290,87 @@ def _freeze(value: Any, where: str) -> Any:
     if value is None or isinstance(value, str | int | float):
         return value
     _fail(where, f"must be a string, number, boolean, array or table, not {value!r}")
+
+
+class RecordedOptions(_FrozenDict):
+    """The options of a block, with a record of those the block asks for.
+
+    A block reads its options with ``options[key]`` or ``options.get(key, default)``.
+    The record ``used`` holds each option asked for with the value the block got, the
+    given one or its default, so a run can be stored with every value it used. Looking
+    at the options in another way (``in``, ``len``, iteration, ``dict(options)``)
+    shows the given ones and is not recorded.
+
+    CRUNA's ``get_parameter`` does the same: it writes the default of a missing
+    parameter into the table of parameters.
+
+    Parameters
+    ----------
+    given : Mapping
+        The options of the section.
+    section : str
+        The section, for the error messages.
+    taken : tuple of str
+        Keys of the section that are not options of the block.
+
+    Attributes
+    ----------
+    used : dict
+        The options asked for so far, in this order.
+    """
+
+    def __init__(
+        self, given: Mapping[str, Any], section: str, taken: tuple[str, ...] = ("name",)
+    ) -> None:
+        super().__init__(given)
+        self.used: dict[str, Any] = {}
+        self._section = section
+        self._taken = taken
+        self._closed = False
+
+    def close(self) -> None:
+        """End the record: from now on only options already asked for are given."""
+        self._closed = True
+
+    def _record(self, key: str, value: Any) -> None:
+        where = f"{self._section}.{key}"
+        if key not in self.used:
+            if self._closed:
+                raise ValueError(
+                    f"{where}: the block asks for this option only after the run was "
+                    "built, so it is not stored with the run; read it when the block "
+                    "is made"
+                )
+            self.used[key] = value
+        elif self.used[key] != value:
+            raise ValueError(
+                f"{where}: the block asks for this option with two defaults, "
+                f"{self.used[key]!r} and {value!r}"
+            )
+
+    def __getitem__(self, key: str) -> Any:
+        """Return a given option and record it."""
+        value = super().__getitem__(key)
+        self._record(key, value)
+        return value
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Return a given option or the default, and record it."""
+        if key in self:
+            return self[key]
+        where = f"{self._section}.{key}"
+        if key in self._taken:
+            raise ValueError(f"{where} is a key of the section, not an option")
+        try:
+            value = _freeze(default, where)
+        except SettingsError as err:
+            raise SettingsError(f"{err}; this is the default of the block") from err
+        self._record(key, value)
+        return default
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Copy and pickle as the given options, without the record."""
+        return (_FrozenDict, (dict(self),))
 
 
 def _string(value: Any, where: str) -> str:

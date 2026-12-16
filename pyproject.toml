@@ -67,3 +67,8 @@ markers = [
     "slow: long-running tests, such as convergence studies and examples",
     "requires_x64: runs only when JAX's 64-bit switch is on (JAX_ENABLE_X64=1)",
 ]
+# Many tests pass an initial condition directly and leave the options of the pulse in
+# the settings. Tests of this warning still see it: pytest.warns records every warning.
+filterwarnings = [
+    "ignore:.*the block passed directly did not ask for this option:UserWarning",
+]

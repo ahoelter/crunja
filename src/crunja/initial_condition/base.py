@@ -13,6 +13,7 @@ type InitialCondition = Callable[[Grid, EquationSet, Params, Mapping[str, Any]],
 """Initial condition ``(grid, equations, params, options)`` -> the state at the start
 of a run, one array of type ``grid.dtype`` per field of ``equations``. ``params`` is
 the background state of the equations, ``options`` the entries of the
-``[initial_condition]`` section other than ``name``. The initial condition describes
-the physics (for example a pressure pulse); the equation set says which fields hold
-it."""
+``[initial_condition]`` section other than ``name``, read with ``options[key]`` or
+``options.get(key, default)``, which also stores the value with the run. The initial
+condition describes the physics (for example a pressure pulse); the equation set says
+which fields hold it."""
