@@ -97,6 +97,19 @@ def test_command_shows_the_run(settings, capsys):
     assert lines[-1] == "output: out"
 
 
+def test_settings_file_is_settings_toml_by_default(settings, capsys):
+    Path("other.toml").write_text(SETTINGS.replace('"out"', '"other"'))
+    assert main(["run"]) == 0
+    assert Path("out").exists() and not Path("other").exists()
+    assert main(["run", "other.toml"]) == 0
+    assert Path("other").exists()
+
+    Path("settings.toml").unlink()
+    capsys.readouterr()
+    assert main(["run"]) == 2
+    assert "settings file 'settings.toml'" in capsys.readouterr().err
+
+
 def test_run_from_python_shows_nothing(settings, capsys):
     crunja.run("settings.toml")
     assert capsys.readouterr() == ("", "")
@@ -247,7 +260,6 @@ def test_value_error_of_a_block_is_shown_in_full(settings, monkeypatch):
     "arguments",
     [
         [],
-        ["run"],
         ["start", "settings.toml"],
         ["run", "settings.toml", "--steps", "3"],
         ["run", "settings.toml", "other.toml"],

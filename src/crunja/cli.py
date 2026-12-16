@@ -3,8 +3,9 @@
 ``crunja run settings.toml`` does the same as ``crunja.run("settings.toml")`` and
 shows the banner, the device, the CFL number, the progress and the output folder. As
 for CRUNA, whose only argument is the parameter file, the settings file alone describes
-the run: the command has no options that change it. JAX chooses the device; the
-environment variables ``JAX_PLATFORMS`` and ``CUDA_VISIBLE_DEVICES`` limit the choice.
+the run: the command has no options that change it. Without a file name it takes
+``settings.toml`` in the current folder. JAX chooses the device; the environment
+variables ``JAX_PLATFORMS`` and ``CUDA_VISIBLE_DEVICES`` limit the choice.
 
 The exit code is 0 after a complete run, 2 if the command line or the settings are
 wrong, and 1 if the run stops, for example at values that are not finite.
@@ -40,7 +41,12 @@ def _parser() -> argparse.ArgumentParser:
         help="run a case from its settings file",
         description="Run a case from its settings file and write its output folder.",
     )
-    run_parser.add_argument("settings", help="settings file in TOML")
+    run_parser.add_argument(
+        "settings",
+        nargs="?",
+        default="settings.toml",
+        help="settings file in TOML; by default %(default)s in the current folder",
+    )
     return parser
 
 

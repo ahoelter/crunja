@@ -76,8 +76,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it gives a warning.
 - Command: `crunja run settings.toml`, or `python -m crunja run settings.toml`, starts a
   run from the terminal and shows a banner, the device, the CFL number, the progress and
-  the output folder. Wrong settings give one error line and exit code 2, a run that stops
-  gives one error line and exit code 1.
+  the output folder. Without a file name it takes `settings.toml` in the current folder.
+  Wrong settings give one error line and exit code 2, a run that stops gives one error
+  line and exit code 1.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.
