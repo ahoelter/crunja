@@ -50,6 +50,9 @@ __all__ = ["Simulation", "Step", "advance", "build", "run"]
 
 logger = logging.getLogger("crunja")
 
+# Steps between two progress messages of a run if the settings name no interval.
+_PROGRESS_EVERY = 100
+
 type Step = Callable[[State, Params, jax.Array], State]
 """Step function ``(state, params, n)`` -> the state after step ``n``; ``n`` counts
 from 1, so step ``n`` starts at the time ``(n - 1) dt`` and the state after it
@@ -401,7 +404,7 @@ def _compiled_loop(
     """Return the compiled loop of ``n_steps`` steps of a step function.
 
     The cache is small on purpose: a compiled loop keeps its step function alive, and
-    with it the grid and the blocks of a run. A run needs one or two entries.
+    with it the grid and the blocks of a run. A run needs at most three entries.
     """
 
     @jax.jit
@@ -555,15 +558,16 @@ def run(
         If the folder holds the output of an earlier run and ``io.overwrite`` is
         false. Otherwise that output is replaced; other files in the folder stay.
     FloatingPointError
-        If a field has a value that is NaN or infinite. The fields are checked before
-        each snapshot is written, so the snapshots up to then are kept, and the first
-        such value arose after the last of them.
+        If a field has a value that is NaN or infinite. The fields are checked every
+        ``io.progress_every`` steps and before each snapshot is written, so the
+        snapshots up to then are kept.
 
     Notes
     -----
-    The steps between two snapshots run as one compiled loop. ``io.snapshot_every``
-    therefore also sets how often the fields are checked and the progress is logged,
-    at level INFO of the logger ``crunja``.
+    The steps run in blocks of ``io.progress_every`` steps, 100 if it is not set, each
+    one compiled loop; a block ends earlier where a snapshot is due. After each block
+    the fields are checked and the progress is logged, at level INFO of the logger
+    ``crunja``.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -578,21 +582,26 @@ def run(
     folder = _create_output(output, sim)
     output.append(folder, state, 0.0, 0)
 
-    steps, done = sim.settings.time.steps, 0
+    steps = sim.settings.time.steps
+    progress_every = sim.settings.io.progress_every or _PROGRESS_EVERY
+    done = last_snapshot = 0
     while done < steps:
-        # One block of steps up to the next snapshot; the last one can be shorter.
-        n_steps = min(sim.settings.io.snapshot_every, steps - done)
+        # One block of steps, up to the next message or the next snapshot.
+        next_snapshot = min(last_snapshot + sim.settings.io.snapshot_every, steps)
+        n_steps = min(progress_every, next_snapshot - done)
         state = advance(sim.step, state, sim.params, done + 1, n_steps)
         if names := _not_finite(state):
             key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
             raise FloatingPointError(
                 f"values are not finite at step {done + n_steps} in {names}; they "
-                f"arose after step {done}, the last snapshot kept in "
-                f"{str(folder)!r}. If the run is unstable, reduce {key} "
-                f"(CFL number {sim.cfl:.4g}), use a filter or improve the setup and "
-                "the code."
+                f"arose after step {done}, and the last snapshot kept is that of step "
+                f"{last_snapshot} in {str(folder)!r}. If the run is unstable, reduce "
+                f"{key} (CFL number {sim.cfl:.4g}), use a filter or improve the setup "
+                "and the code."
             )
         done += n_steps
-        output.append(folder, state, done * sim.dt, done)
+        if done == next_snapshot:
+            output.append(folder, state, done * sim.dt, done)
+            last_snapshot = done
         logger.info("step %d of %d, t = %.6g s", done, steps, done * sim.dt)
     return folder

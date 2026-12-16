@@ -194,6 +194,10 @@ class IOSettings:
         Names of the fields to write; None writes all fields.
     overwrite : bool
         Whether existing output may be replaced.
+    progress_every : int or None
+        Steps between two progress messages and checks for values that are not finite,
+        >= 1, counted from the last snapshot; None leaves the choice to
+        :func:`crunja.run`.
     """
 
     format: str
@@ -201,6 +205,7 @@ class IOSettings:
     snapshot_every: int
     fields: tuple[str, ...] | None
     overwrite: bool
+    progress_every: int | None
 
 
 @dataclass(frozen=True)
@@ -578,7 +583,16 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
     )
 
     table = _Table(
-        data, "io", ("format", "directory", "snapshot_every", "fields", "overwrite")
+        data,
+        "io",
+        (
+            "format",
+            "directory",
+            "snapshot_every",
+            "fields",
+            "overwrite",
+            "progress_every",
+        ),
     )
     io_format = _string(table.take("format", "hdf5"), table.where("format"))
     directory = _string(table.take("directory", "output"), table.where("directory"))
@@ -599,12 +613,16 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
     overwrite = table.take("overwrite", True)
     if not isinstance(overwrite, bool):
         _fail(table.where("overwrite"), f"must be true or false, not {overwrite!r}")
+    progress_every = table.take("progress_every", None)
+    if progress_every is not None:
+        progress_every = _integer(progress_every, table.where("progress_every"), 1)
     io = IOSettings(
         format=io_format,
         directory=directory,
         snapshot_every=snapshot_every,
         fields=fields,
         overwrite=overwrite,
+        progress_every=progress_every,
     )
 
     resolved: dict[str, Any] = {
@@ -630,7 +648,8 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
             "snapshot_every": io.snapshot_every,
         }
         | ({} if io.fields is None else {"fields": io.fields})
-        | {"overwrite": io.overwrite},
+        | {"overwrite": io.overwrite}
+        | ({} if io.progress_every is None else {"progress_every": io.progress_every}),
     }
     if filter_ is not None:
         resolved["filter"] = {

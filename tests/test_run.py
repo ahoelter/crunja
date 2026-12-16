@@ -164,6 +164,38 @@ def test_run_logs_its_progress(case, caplog):
     assert not any("replac" in m for m in messages)  # there was no earlier output
 
 
+def logged_steps(caplog):
+    """The step numbers of the progress messages, in their order."""
+    messages = [r.getMessage() for r in caplog.records]
+    return [int(m.split()[1]) for m in messages if m.startswith("step ")]
+
+
+def test_progress_does_not_depend_on_the_snapshots(case, caplog):
+    expected = crunja.read(run(case))
+    caplog.clear()
+    case["io"]["progress_every"] = 3
+    with caplog.at_level(logging.INFO, logger="crunja"):
+        data = crunja.read(run(case))
+    # Every third step after a snapshot, and every snapshot.
+    assert logged_steps(caplog) == [3, 4, 7, 8, 10]
+    # The snapshots are the same as without the shorter blocks.
+    np.testing.assert_array_equal(data.step, expected.step)
+    np.testing.assert_array_equal(data.time, expected.time)
+    for name, field in expected.fields.items():
+        np.testing.assert_allclose(
+            data.fields[name], field, rtol=0, atol=1e-6 * np.abs(field).max()
+        )
+
+
+def test_progress_is_logged_every_100_steps_by_default(case, caplog):
+    case["time"]["steps"] = 250
+    del case["io"]["snapshot_every"]  # only the initial state and the last step
+    with caplog.at_level(logging.INFO, logger="crunja"):
+        data = crunja.read(run(case))
+    assert logged_steps(caplog) == [100, 200, 250]
+    assert data.step.tolist() == [0, 250]
+
+
 # --- the output format ----------------------------------------------------------------
 
 
@@ -271,6 +303,17 @@ def test_run_stops_at_values_that_are_not_finite(case, bad_step, noticed, names,
     data = crunja.read(case["io"]["directory"])
     assert data.step.tolist() == kept
     assert all(np.isfinite(f).all() for f in data.fields.values())
+
+
+def test_values_that_are_not_finite_are_noticed_between_snapshots(case):
+    case["time"]["steps"] = 20
+    case["io"].update(snapshot_every=8, progress_every=2)
+    with pytest.raises(
+        FloatingPointError,
+        match=r"at step 12 in .*after step 10,.*snapshot kept is that of step 8 ",
+    ):
+        run(case, time=not_finite_from(11, build(case).dt))
+    assert crunja.read(case["io"]["directory"]).step.tolist() == [0, 8]
 
 
 def test_message_names_the_time_step_if_that_is_set(case):
