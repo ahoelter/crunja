@@ -68,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run stops when a field has a value that is NaN or infinite, and keeps the snapshots up
   to then. This check and the progress messages come every `progress_every` steps (100 if
   it is not set), independent of the snapshots.
+- Complete settings: the settings stored with a run hold every option its blocks used,
+  also the defaults, so the run can be repeated from its output even if a default
+  changes later. A block passed directly appears under its Python name and has to be
+  passed again. An option that the block named in the settings does not ask for is an
+  error, also for the equations and for blocks of users; next to a block passed directly
+  it gives a warning.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

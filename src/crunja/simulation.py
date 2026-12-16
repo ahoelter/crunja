@@ -43,7 +43,13 @@ from crunja import registry
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
 from crunja.io import OutputFormat
-from crunja.settings import Settings, SettingsError, apply_precision, load_settings
+from crunja.settings import (
+    RecordedOptions,
+    Settings,
+    SettingsError,
+    apply_precision,
+    load_settings,
+)
 from crunja.state import FieldSpec, Params, State
 
 __all__ = ["Simulation", "Step", "advance", "build", "run"]
@@ -67,6 +73,9 @@ _KEYS = {
     "initial_condition": "initial_condition.name",
 }
 
+# Start of the name that the settings of a run give to a block passed directly.
+_DIRECT = "passed directly: "
+
 # Fractions of the stability limit of the time step: warning above, refusal above.
 _WARN_ABOVE = 0.90
 _REFUSE_ABOVE = 1.05
@@ -78,7 +87,9 @@ class Simulation(NamedTuple):
     Attributes
     ----------
     settings : Settings
-        The settings of the run.
+        The complete settings of the run: those given, with every option the blocks
+        asked for and the defaults they used. A block passed directly appears under
+        its Python name, as ``passed directly: module.name``.
     grid : Grid
         The grid.
     fields : tuple of FieldSpec
@@ -122,7 +133,76 @@ def _lookup(blocks: Mapping[str, Any], kind: str, name: str | None) -> Any:
     try:
         return registry.get(kind, name)  # type: ignore[arg-type]
     except registry.UnknownBlockError as err:
+        if name is not None and name.startswith(_DIRECT):
+            raise SettingsError(
+                f"{_KEYS[kind]}: the block of this run was {name}; pass it as "
+                f"{kind}=... again"
+            ) from err
         raise SettingsError(f"{_KEYS[kind]}: {err}") from err
+
+
+def _block_names(settings: Settings, blocks: Mapping[str, Any]) -> dict[str, str]:
+    """Return the name of each kind of block for the settings of the run.
+
+    It is the name in the settings or, for a block passed directly, its Python name:
+    the module and the name there, for an object without a name, such as a set of
+    equations, those of its type. Passing the very block that is registered under the
+    name in the settings changes nothing, so that name stays.
+    """
+    names = {
+        "equations": settings.equations.name,
+        "diff": settings.diff,
+        "time": settings.time_stepper,
+        "parallelism": settings.parallelism,
+        "initial_condition": settings.initial_condition.name,
+    }
+    if settings.filter is not None:
+        names["filter"] = settings.filter.name
+    for kind, block in blocks.items():
+        name = names.get(kind)
+        if name in registry.available(kind) and registry.get(kind, name) is block:
+            continue
+        named = block if hasattr(block, "__qualname__") else type(block)
+        names[kind] = f"{_DIRECT}{named.__module__}.{named.__qualname__}"
+    return names
+
+
+def _check_options(options: RecordedOptions, kind: str, name: str) -> None:
+    """Report the given options that the block did not ask for.
+
+    For a block named in the settings they are an error, such as a typing mistake. The
+    options next to a block passed directly may belong to the block it replaces: they
+    give a warning and are left out of the settings of the run.
+    """
+    for key in options:
+        if key in options.used:
+            continue
+        if not name.startswith(_DIRECT):
+            raise SettingsError(
+                f"{kind}.{key}: unknown option; the block {name!r} asks for: "
+                f"{', '.join(options.used) or 'none'}"
+            )
+        warnings.warn(
+            f"{kind}.{key} is not used: the block passed directly did not ask for this "
+            f"option ({name.removeprefix(_DIRECT)})",
+            UserWarning,
+            stacklevel=3,
+        )
+
+
+def _complete_settings(
+    settings: Settings, names: Mapping[str, str], used: Mapping[str, Mapping[str, Any]]
+) -> Settings:
+    """Return the settings with the names of the blocks and the options they used."""
+    data = {section: dict(table) for section, table in settings.resolved.items()}
+    for section, options in used.items():
+        data[section] = dict(options)
+    if "filter" in used:
+        data["filter"]["every"] = settings.filter_every
+    for kind, name in names.items():
+        section, key = _KEYS[kind].split(".")
+        data[section][key] = name
+    return load_settings(data)
 
 
 def _checked_state(state: Any, equations: EquationSet, grid: Grid) -> State:
@@ -298,7 +378,8 @@ def build(
         kind: ``equations``, ``diff``, ``filter``, ``time``, ``initial_condition``
         and ``parallelism``. Each holds the block itself, as it would be registered.
         A ``filter`` block for settings without a ``[filter]`` section gets no
-        options and acts in every step and direction.
+        options and acts in every step and direction. In the settings of the run the
+        Python name of the block replaces the name given there.
 
     Returns
     -------
@@ -311,19 +392,24 @@ def build(
     SettingsError
         If the settings are invalid, name a block that is not registered, give a
         grid without an axis of more than one point or too small for the stencils,
-        or a time step more than 5 % above the stability limit of the scheme.
+        or a time step more than 5 % above the stability limit of the scheme; if
+        they give an option that the block they name does not ask for; or if the
+        default of an option cannot be stored.
     TypeError
         If a keyword is not one of the kinds above.
     ValueError
         If the initial condition does not return the fields of the equations as
         arrays of the grid's shape and type, if one step does not keep the names,
-        shapes and types of the fields, or if a block states a stability limit or
-        a modified wavenumber that is not a finite number > 0.
+        shapes and types of the fields, if a block states a stability limit or
+        a modified wavenumber that is not a finite number > 0, or if a block asks for
+        one option with two different defaults or for ``name`` (a filter also for
+        ``every``), which is not an option.
 
     Warns
     -----
     UserWarning
-        If the time step is above 90 % of the stability limit of the scheme.
+        If the time step is above 90 % of the stability limit of the scheme, or if a
+        block passed directly does not ask for an option given in its section.
 
     Notes
     -----
@@ -350,7 +436,15 @@ def build(
             f"geometry.n: {grid.n} has no axis with more than one grid point"
         )
 
+    names = _block_names(settings, blocks)
+    # The options of each block, recorded as the block asks for them.
+    used: dict[str, dict[str, Any]] = {}
+
     equations: EquationSet = _lookup(blocks, "equations", settings.equations.name)
+    # No set of equations takes options yet, so every given one is left over.
+    options = RecordedOptions(settings.equations.options, "equations")
+    _check_options(options, "equations", names["equations"])
+    used["equations"] = options.used
     diff_block = _lookup(blocks, "diff", settings.diff)
     stepper = _lookup(blocks, "time", settings.time_stepper)
     make_fill_edge = _lookup(blocks, "parallelism", settings.parallelism)
@@ -360,18 +454,22 @@ def build(
     fill_edge = make_fill_edge(grid)
     diff = diff_block(grid, fill_edge)
     filter_ = None
+    filter_options = None
     if settings.filter is not None or "filter" in blocks:
         spec = settings.filter
         make_filter = _lookup(blocks, "filter", None if spec is None else spec.name)
-        filter_ = make_filter({} if spec is None else spec.options, grid, fill_edge)
+        filter_options = RecordedOptions(
+            {} if spec is None else spec.options, "filter", ("name", "every")
+        )
+        filter_ = make_filter(filter_options, grid, fill_edge)
 
     params = equations.make_params(settings.material, grid)
     rhs = equations.make_rhs(grid, diff)
-    state = _checked_state(
-        initial_condition(grid, equations, params, settings.initial_condition.options),
-        equations,
-        grid,
-    )
+    options = RecordedOptions(settings.initial_condition.options, "initial_condition")
+    state = initial_condition(grid, equations, params, options)
+    _check_options(options, "initial_condition", names["initial_condition"])
+    used["initial_condition"] = options.used
+    state = _checked_state(state, equations, grid)
 
     s_max = float(equations.max_signal_speed(state, params))
     if not math.isfinite(s_max) or s_max <= 0:
@@ -382,8 +480,13 @@ def build(
     dt, cfl = _time_step(settings, grid, s_max, diff_block, stepper)
     step = _make_step(stepper, rhs, filter_, settings.filter_every, grid, dt)
     _check_step(step, state, params)
+    if filter_options is not None:
+        # A filter may read an option as late as in the step, which _check_step traced.
+        _check_options(filter_options, "filter", names["filter"])
+        filter_options.close()
+        used["filter"] = filter_options.used
     return Simulation(
-        settings=settings,
+        settings=_complete_settings(settings, names, used),
         grid=grid,
         fields=tuple(equations.fields),
         params=params,
@@ -536,7 +639,8 @@ def run(
         :func:`crunja.load_settings`.
     **blocks
         Building blocks that replace the ones the settings name, as for
-        :func:`build`. The output records the settings, not these blocks.
+        :func:`build`. The output names them by their Python names and does not hold
+        their code; to repeat the run from its stored settings, pass them again.
 
     Returns
     -------
