@@ -25,6 +25,9 @@ docs = ["sphinx", "pydata-sphinx-theme", "numpydoc", "myst-parser"]
 cuda12 = ["jax[cuda12]"]
 cuda13 = ["jax[cuda13]"]
 
+[project.scripts]
+crunja = "crunja.cli:main"
+
 [project.urls]
 Repository = "https://github.com/ahoelter/crunja"
 Changelog = "https://github.com/ahoelter/crunja/blob/main/CHANGELOG.md"

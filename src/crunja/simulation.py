@@ -52,7 +52,15 @@ from crunja.settings import (
 )
 from crunja.state import FieldSpec, Params, State
 
-__all__ = ["Simulation", "Step", "advance", "build", "run"]
+__all__ = [
+    "NotFiniteError",
+    "OutputExistsError",
+    "Simulation",
+    "Step",
+    "advance",
+    "build",
+    "run",
+]
 
 logger = logging.getLogger("crunja")
 
@@ -79,6 +87,14 @@ _DIRECT = "passed directly: "
 # Fractions of the stability limit of the time step: warning above, refusal above.
 _WARN_ABOVE = 0.90
 _REFUSE_ABOVE = 1.05
+
+
+class NotFiniteError(FloatingPointError):
+    """Raised when a run stops because a field has a value that is NaN or infinite."""
+
+
+class OutputExistsError(FileExistsError):
+    """Raised when a run would replace existing output and must not."""
 
 
 class Simulation(NamedTuple):
@@ -599,7 +615,7 @@ def _create_output(output: OutputFormat, sim: Simulation) -> Path:
         output.create(folder, sim.settings, sim.grid, sim.fields, info)
         return folder
     if not sim.settings.io.overwrite:
-        raise FileExistsError(
+        raise OutputExistsError(
             f"{str(file)!r} exists and io.overwrite is false; choose another "
             "io.directory or remove the file"
         )
@@ -655,13 +671,14 @@ def run(
     TypeError, ValueError
         If a block is passed under an unknown keyword or does not do what a block of
         its kind must; see :func:`build`.
-    FileExistsError
-        If the folder holds the output of an earlier run and ``io.overwrite`` is
-        false. Otherwise that output is replaced; other files in the folder stay.
-    FloatingPointError
-        If a field has a value that is NaN or infinite. The fields are checked every
-        ``io.progress_every`` steps and before each snapshot is written, so the
-        snapshots up to then are kept.
+    OutputExistsError
+        A ``FileExistsError``: if the folder holds the output of an earlier run and
+        ``io.overwrite`` is false. Otherwise that output is replaced; other files in the
+        folder stay.
+    NotFiniteError
+        A ``FloatingPointError``: if a field has a value that is NaN or infinite. The
+        fields are checked every ``io.progress_every`` steps and before each snapshot is
+        written, so the snapshots up to then are kept.
 
     Notes
     -----
@@ -676,7 +693,7 @@ def run(
     output = _output_format(sim.settings.io.format)
     state = sim.initial_state
     if names := _not_finite(state):
-        raise FloatingPointError(
+        raise NotFiniteError(
             f"the initial state has values that are not finite in {names}"
         )
     folder = _create_output(output, sim)
@@ -691,7 +708,7 @@ def run(
         state = advance(sim.step, state, sim.params, done + 1, n_steps)
         if names := _not_finite(state):
             key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
-            raise FloatingPointError(
+            raise NotFiniteError(
                 f"values are not finite at step {done + n_steps} in {names}; they "
                 f"arose after step {done}, and the last snapshot kept is that of step "
                 f"{last_snapshot} in {str(folder)!r}. If the run is unstable, reduce "
