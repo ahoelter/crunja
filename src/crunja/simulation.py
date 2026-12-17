@@ -40,6 +40,7 @@ import jax.numpy as jnp
 from jax import lax
 
 from crunja import registry
+from crunja.case import load_case
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
 from crunja.io import OutputFormat
@@ -406,11 +407,11 @@ def build(
     Raises
     ------
     SettingsError
-        If the settings are invalid, name a block that is not registered, give a
-        grid without an axis of more than one point or too small for the stencils,
-        or a time step more than 5 % above the stability limit of the scheme; if
-        they give an option that the block they name does not ask for; or if the
-        default of an option cannot be stored.
+        If the settings are invalid, name a case folder that cannot be loaded or a
+        block that is not registered, give a grid without an axis of more than one
+        point or too small for the stencils, or a time step more than 5 % above the
+        stability limit of the scheme; if they give an option that the block they
+        name does not ask for; or if the default of an option cannot be stored.
     TypeError
         If a keyword is not one of the kinds above.
     ValueError
@@ -420,6 +421,8 @@ def build(
         a modified wavenumber that is not a finite number > 0, or if a block asks for
         one option with two different defaults or for ``name`` (a filter also for
         ``every``), which is not an option.
+    RuntimeError
+        If a file of the case folder ends Python, for example with ``sys.exit()``.
 
     Warns
     -----
@@ -430,12 +433,14 @@ def build(
     Notes
     -----
     The precision of the settings is applied first; ``"double"`` turns on JAX's
-    64-bit switch. The CFL number and the stability limit are logged at level INFO
-    of the logger ``crunja``, which shows them only if logging is configured. The
-    stability limit is only checked if the time stepper states its
-    ``imaginary_stability_limit`` and the derivative its
-    ``max_modified_wavenumber``. It is the limit of the unfiltered scheme in a
-    periodic box for the signal speed of the initial state.
+    64-bit switch. Then the Python files of the case folder are run, if the settings
+    name one, see :mod:`crunja.case`; an error in such a file is raised as it is.
+
+    The CFL number and the stability limit are logged at level INFO of the logger
+    ``crunja``, which shows them only if logging is configured. The stability limit is
+    only checked if the time stepper states its ``imaginary_stability_limit`` and the
+    derivative its ``max_modified_wavenumber``. It is the limit of the unfiltered
+    scheme in a periodic box for the signal speed of the initial state.
     """
     unknown = sorted(set(blocks) - set(_KEYS))
     if unknown:
@@ -451,6 +456,8 @@ def build(
         raise SettingsError(
             f"geometry.n: {grid.n} has no axis with more than one grid point"
         )
+    if settings.case_folder is not None:
+        load_case(settings.case_folder)  # registers the blocks of the case
 
     names = _block_names(settings, blocks)
     # The options of each block, recorded as the block asks for them.
@@ -671,6 +678,8 @@ def run(
     TypeError, ValueError
         If a block is passed under an unknown keyword or does not do what a block of
         its kind must; see :func:`build`.
+    RuntimeError
+        If a file of the case folder ends Python; see :func:`build`.
     OutputExistsError
         A ``FileExistsError``: if the folder holds the output of an earlier run and
         ``io.overwrite`` is false. Otherwise that output is replaced; other files in the

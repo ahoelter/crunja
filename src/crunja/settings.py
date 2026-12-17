@@ -10,7 +10,9 @@ building block by ``name``; their other keys are passed to the block as options
 and are checked when the run is built, which also records every option the block
 asks for. All other sections have a fixed set of keys, and an unknown key or section
 is an error. Block names are checked against the registry when the run is built, not
-here, so that blocks registered after loading count.
+here, so that blocks registered after loading count. The optional section ``[case]``
+names the folder with the blocks of a research case, which is loaded when the run is
+built; see :mod:`crunja.case`.
 """
 
 import math
@@ -54,6 +56,7 @@ PRECISIONS: dict[str, np.dtype[Any]] = {
 }
 
 _SECTIONS = (
+    "case",
     "equations",
     "material",
     "geometry",
@@ -239,6 +242,8 @@ class Settings:
         The ``[initial_condition]`` section.
     io : IOSettings
         The ``[io]`` section.
+    case_folder : str or None
+        The key ``folder`` of ``[case]`` as written; None if there is no such section.
     resolved : Mapping[str, Any]
         All of the above as a JSON-serialisable mapping in the layout of the
         settings file, with the defaults of this module filled in; loading it
@@ -258,6 +263,7 @@ class Settings:
     time: TimeSettings
     initial_condition: BlockSpec
     io: IOSettings
+    case_folder: str | None
     resolved: Mapping[str, Any]
 
 
@@ -614,6 +620,11 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
     data = _freeze(_read(source), "")
     _check_sections(data)
 
+    case_folder = None
+    if "case" in data:
+        table = _Table(data, "case", ("folder",))
+        case_folder = _string(table.take("folder"), table.where("folder"))
+
     equations = _block(data, "equations")
     initial_condition = _block(data, "initial_condition")
 
@@ -734,6 +745,8 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         | ({} if io.fields is None else {"fields": io.fields})
         | {"overwrite": io.overwrite, "progress_every": io.progress_every},
     }
+    if case_folder is not None:
+        resolved["case"] = {"folder": case_folder}
     if filter_ is not None:
         resolved["filter"] = {
             "name": filter_.name,
@@ -754,6 +767,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         time=time,
         initial_condition=initial_condition,
         io=io,
+        case_folder=case_folder,
         resolved=_freeze(resolved, ""),
     )
 
