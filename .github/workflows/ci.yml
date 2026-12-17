@@ -76,3 +76,4 @@ jobs:
           cd "$RUNNER_TEMP"
           uv run --isolated --no-project --with "$wheel" \
             python -c "import crunja; print(crunja.__version__)"
+          uv run --isolated --no-project --with "$wheel" crunja --version
