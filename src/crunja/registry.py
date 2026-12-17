@@ -6,7 +6,8 @@ file selects blocks by name, and users add their own blocks with :func:`register
 without changing crunja.
 """
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -88,6 +89,17 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
         return block
 
     return decorator
+
+
+@contextlib.contextmanager
+def unchanged_on_error() -> Iterator[None]:
+    """Undo all registrations made in a ``with`` block if it ends with an error."""
+    before = {kind: dict(blocks) for kind, blocks in _REGISTRY.items()}
+    try:
+        yield
+    except BaseException:
+        _REGISTRY.update(before)
+        raise
 
 
 def get(kind: str, name: str) -> Any:
