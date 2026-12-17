@@ -63,6 +63,9 @@ _MAX_CHUNK_BYTES = 2**30
 _PRECISION_OF = {np.dtype(np.float32): "single", np.dtype(np.float64): "double"}
 
 
+# --- the file -------------------------------------------------------------------------
+
+
 def _open(path: Path, mode: str) -> h5py.File:
     """Open the file without HDF5's file locking.
 
@@ -80,6 +83,9 @@ def _open(path: Path, mode: str) -> h5py.File:
             "settings (h5py, xarray or another library); close it: crunja opens the "
             f"file without file locking ({error})"
         ) from error
+
+
+# --- create ---------------------------------------------------------------------------
 
 
 def _run_info(run_info: Mapping[str, float]) -> dict[str, float]:
@@ -203,6 +209,9 @@ def create(
     f.close()
 
 
+# --- append ---------------------------------------------------------------------------
+
+
 def _complete(f: h5py.File, names: Sequence[str]) -> int:
     """Count the snapshots complete in ``time``, ``step`` and the named fields."""
     lengths = [f["time"].shape[0], f["step"].shape[0]]
@@ -283,6 +292,9 @@ def append(run_dir: str | os.PathLike[str], state: State, t: float, step: int) -
         f.flush()
         f["time"].resize(n + 1, axis=0)
         f["time"][n] = t
+
+
+# --- read -----------------------------------------------------------------------------
 
 
 def _names(fields: Sequence[str] | None, stored: list[str], path: Path) -> list[str]:

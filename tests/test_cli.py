@@ -16,8 +16,8 @@ import pytest
 
 import crunja
 from crunja import registry
-from crunja.banner import banner
 from crunja.cli import main
+from crunja.cli.banner import banner
 from crunja.state import zeros_state
 
 SETTINGS = """

@@ -78,6 +78,9 @@ _REQUIRED_SECTIONS = (
 _MISSING: Any = object()
 
 
+# --- the settings of a run ------------------------------------------------------------
+
+
 class SettingsError(ValueError):
     """Raised when settings are invalid; the message names the key concerned."""
 
@@ -267,6 +270,9 @@ class Settings:
     resolved: Mapping[str, Any]
 
 
+# --- frozen values and the options of a block -----------------------------------------
+
+
 def _fail(where: str, message: str) -> NoReturn:
     raise SettingsError(f"{where}: {message}")
 
@@ -379,6 +385,9 @@ class RecordedOptions(_FrozenDict):
         return (_FrozenDict, (dict(self),))
 
 
+# --- checks of single values ----------------------------------------------------------
+
+
 def _string(value: Any, where: str) -> str:
     if not isinstance(value, str) or not value:
         _fail(where, f"must be a non-empty string, not {value!r}")
@@ -469,6 +478,9 @@ class _Table:
         return default
 
 
+# --- background state -----------------------------------------------------------------
+
+
 def _material(rho0: Any, p0: Any, c0: Any, gamma: Any, prefix: str = "") -> Material:
     gamma = _positive(gamma, f"{prefix}gamma")
     rho0 = None if rho0 is None else _positive(rho0, f"{prefix}rho0")
@@ -547,6 +559,9 @@ def resolve_material(
         computed value is out of the range of a float.
     """
     return _material(rho0, p0, c0, gamma)
+
+
+# --- loading --------------------------------------------------------------------------
 
 
 def _section(data: Mapping[str, Any], section: str) -> Mapping[str, Any]:
@@ -770,6 +785,9 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         case_folder=case_folder,
         resolved=_freeze(resolved, ""),
     )
+
+
+# --- precision ------------------------------------------------------------------------
 
 
 def _precision(value: Any, where: str) -> str:

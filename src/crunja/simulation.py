@@ -90,6 +90,9 @@ _WARN_ABOVE = 0.90
 _REFUSE_ABOVE = 1.05
 
 
+# --- errors and the assembled run -----------------------------------------------------
+
+
 class NotFiniteError(FloatingPointError):
     """Raised when a run stops because a field has a value that is NaN or infinite."""
 
@@ -132,6 +135,9 @@ class Simulation(NamedTuple):
     dt: float
     cfl: float
     step: Step
+
+
+# --- build ----------------------------------------------------------------------------
 
 
 def _lookup(blocks: Mapping[str, Any], kind: str, name: str | None) -> Any:
@@ -520,6 +526,9 @@ def build(
     )
 
 
+# --- advance --------------------------------------------------------------------------
+
+
 @functools.lru_cache(maxsize=16)
 def _compiled_loop(
     step: Step, n_steps: int
@@ -597,6 +606,9 @@ def advance(
     return _compiled_loop(step, n_steps)(
         state, params, jnp.asarray(first_step, jnp.int32)
     )
+
+
+# --- run ------------------------------------------------------------------------------
 
 
 def _output_format(name: str) -> OutputFormat:

@@ -23,7 +23,7 @@ from typing import Any
 import jax
 
 import crunja
-from crunja.banner import banner
+from crunja.cli.banner import banner
 from crunja.settings import SettingsError, load_settings
 from crunja.simulation import NotFiniteError, OutputExistsError, run
 
