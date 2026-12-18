@@ -143,7 +143,8 @@ def _output(output: str | None) -> str | None | Literal[""]:
     if not output or Path(output).is_dir():
         error(f"-o must name a file, not {output!r}")
         return None
-    if not Path(output).suffix:
+    # A dot alone is no ending; Python 3.14 counts it as a suffix, earlier ones do not.
+    if Path(output).suffix in ("", "."):
         output = output.rstrip(".") + ".png"
     return output
 
