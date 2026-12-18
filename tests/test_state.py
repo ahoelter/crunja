@@ -75,3 +75,21 @@ def test_field_spec_position_is_stored_as_floats():
 def test_field_spec_refuses_invalid_entries(name, position, unit):
     with pytest.raises(ValueError):
         FieldSpec(name, position, unit)
+
+
+def test_field_spec_symbol_is_optional():
+    assert FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa").symbol == ""
+    spec = FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa", "p'")
+    assert spec.symbol == "p'"
+    assert spec != FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa")
+
+
+def test_field_spec_refuses_a_unit_with_a_dollar():
+    with pytest.raises(ValueError, match="unit"):
+        FieldSpec("cost", (0.0, 0.0, 0.0), "$")
+
+
+@pytest.mark.parametrize("symbol", [None, 1, "$p'$"])
+def test_field_spec_refuses_invalid_symbol(symbol):
+    with pytest.raises(ValueError, match="symbol"):
+        FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa", symbol)

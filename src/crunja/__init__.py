@@ -1,6 +1,7 @@
 """Finite-difference time-domain framework with gradient-based optimization."""
 
-# Importing the packages of the building blocks registers the built-in blocks.
+# Importing the packages of the building blocks registers the built-in blocks; plot
+# imports matplotlib only when a plot is made.
 from crunja import (  # noqa: F401
     diff,
     equations,
@@ -8,6 +9,7 @@ from crunja import (  # noqa: F401
     initial_condition,
     io,
     parallelism,
+    plot,
     time,
 )
 from crunja.io import read

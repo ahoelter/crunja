@@ -290,3 +290,7 @@ def test_max_signal_speed_needs_c0():
     grid, _, _, params = build((8, 9, 10))
     with pytest.raises(ValueError, match="missing: c0"):
         EQ.max_signal_speed(zeros_state(grid, EQ.fields), {"rho0": params["rho0"]})
+
+
+def test_symbols_of_the_fields():
+    assert tuple(f.symbol for f in EQ.fields) == ("p'", "u_1", "u_2", "u_3")

@@ -83,6 +83,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python files are run before a run is built, so a settings file can name the blocks
   registered there, also with `crunja run`. A script in this folder needs the line
   `if __name__ == "__main__":`, otherwise every run executes it.
+- Plot: `crunja.plot.plot_slice(run_dir)` shows a plane through a stored field, chosen
+  by its position in m, with the time, the snapshot and the plane in the title; it also
+  works during a run. `crunja.plot.use_latex()` draws the text with LaTeX, which then
+  has to be installed. matplotlib is needed only for the plots:
+  `pip install "crunja[plot]"`.
+- Field symbols: a field has an optional symbol for labels (`p'`, `u_1`, `u_2`, `u_3`),
+  stored in the output; `crunja.read` returns the description of each field read. Units
+  are LaTeX math notation, such as `kg/m^3`, and may not contain `$`.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

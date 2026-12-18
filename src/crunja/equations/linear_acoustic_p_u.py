@@ -39,10 +39,10 @@ __all__ = ["LINEAR_ACOUSTIC_P_U", "make_params", "make_rhs", "max_signal_speed"]
 
 _COLLOCATED = (0.0, 0.0, 0.0)
 FIELDS = (
-    FieldSpec("pressure", _COLLOCATED, "Pa"),
-    FieldSpec("velocity_1", _COLLOCATED, "m/s"),
-    FieldSpec("velocity_2", _COLLOCATED, "m/s"),
-    FieldSpec("velocity_3", _COLLOCATED, "m/s"),
+    FieldSpec("pressure", _COLLOCATED, "Pa", "p'"),
+    FieldSpec("velocity_1", _COLLOCATED, "m/s", "u_1"),
+    FieldSpec("velocity_2", _COLLOCATED, "m/s", "u_2"),
+    FieldSpec("velocity_3", _COLLOCATED, "m/s", "u_3"),
 )
 _NAMES = frozenset(f.name for f in FIELDS)
 

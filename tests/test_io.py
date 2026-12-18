@@ -491,3 +491,32 @@ def test_snapshot_as_a_zero_dimensional_array(minimal_settings, tmp_path):
     settings, grid = setup(minimal_settings)
     write(tmp_path, settings, grid)
     assert io.read(tmp_path, snapshots=np.array(-1)).step.tolist() == [40]
+
+
+def test_field_descriptions_are_stored_and_read(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    fields = (
+        FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa", "p'"),
+        FieldSpec("velocity_1", (0.5, 0.0, 0.0), "m/s"),  # without a symbol
+        *FIELDS[2:],
+    )
+    write(tmp_path, settings, grid, fields=fields)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f["fields/pressure"].attrs["symbol"] == "p'"
+    data = io.read(tmp_path, fields=["velocity_1", "pressure"], snapshots=[])
+    assert data.field_specs == {
+        "velocity_1": fields[1],
+        "pressure": fields[0],
+    }
+    assert list(io.read(tmp_path, fields=[]).field_specs) == []
+
+
+def test_file_without_symbols_is_read(minimal_settings, tmp_path):
+    # Files written before the symbol was stored.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        for name in NAMES:
+            del f["fields"][name].attrs["symbol"]
+    spec = io.read(tmp_path).field_specs["pressure"]
+    assert spec == FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa")
