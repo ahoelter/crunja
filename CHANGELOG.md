@@ -88,6 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   works during a run. `crunja.plot.use_latex()` draws the text with LaTeX, which then
   has to be installed. matplotlib is needed only for the plots:
   `pip install "crunja[plot]"`.
+- Command: `crunja plot_slice RESULTS` saves a plane through a stored field as a
+  picture, with the options of `plot_slice`, `--latex` and `-o` for the file, whose
+  ending sets the type (`.png` if it has none); by default `<field>_<snapshot>.png` in
+  the current folder. `RESULTS` is any folder that
+  holds the output, also one moved away from the run folder. It never opens a window,
+  so it also works on a cluster.
 - Field symbols: a field has an optional symbol for labels (`p'`, `u_1`, `u_2`, `u_3`),
   stored in the output; `crunja.read` returns the description of each field read. Units
   are LaTeX math notation, such as `kg/m^3`, and may not contain `$`.

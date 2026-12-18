@@ -158,7 +158,7 @@ def test_command_names_the_device(settings, capsys, monkeypatch, platform, line)
     used = SimpleNamespace(platform=platform, id=3)
     unused = SimpleNamespace(platform="gpu", id=4)
     monkeypatch.setattr(jax, "local_devices", lambda: [used, unused])
-    monkeypatch.setattr("crunja.cli.run", lambda settings: Path("out"))
+    monkeypatch.setattr("crunja.cli.run.run", lambda settings: Path("out"))
     assert main(["run", "settings.toml"]) == 0
     assert line in capsys.readouterr().out
 
