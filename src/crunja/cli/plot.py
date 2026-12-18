@@ -4,7 +4,7 @@
 saves the picture, by default as ``<field>_<snapshot>.png`` in the current folder.
 ``RESULTS`` is any folder that holds the output of a run, also one moved away from the
 run folder. The picture is saved and never shown, so the command also works on a
-cluster without a display.
+cluster without a display. It is cut to what is drawn, with a margin of 0.01 inch.
 """
 
 import argparse
@@ -115,7 +115,10 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
                 ax=figure.subplots(),
             )
             try:
-                figure.savefig(name, dpi=arguments.dpi)
+                # Cut to what is drawn, with a narrow margin.
+                figure.savefig(
+                    name, dpi=arguments.dpi, bbox_inches="tight", pad_inches=0.01
+                )
             except OSError as err:
                 error(f"cannot save the picture {name!r}: {err.strerror or err}")
                 return 2

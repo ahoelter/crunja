@@ -106,17 +106,19 @@ def test_name_holds_the_number_of_the_snapshot(results, given, number):
     assert Path(f"pressure_{number}.png").exists()
 
 
-def test_resolution(results, monkeypatch):
-    dpi = []
+def test_resolution_and_margin(results, monkeypatch):
+    saved = []
     savefig = plt.Figure.savefig
     monkeypatch.setattr(
         plt.Figure,
         "savefig",
-        lambda self, *a, **k: dpi.append(k["dpi"]) or savefig(self, *a, **k),
+        lambda self, *a, **k: saved.append(k) or savefig(self, *a, **k),
     )
     main(["plot_slice", str(results)])
     main(["plot_slice", str(results), "--dpi", "50"])
-    assert dpi == [200, 50]
+    assert [k["dpi"] for k in saved] == [200, 50]
+    # Cut to what is drawn, with a narrow margin, as in a publication.
+    assert all(k["bbox_inches"] == "tight" and k["pad_inches"] == 0.01 for k in saved)
 
 
 @pytest.mark.parametrize("options", [[], ["--cmap", "no_such_map"], ["--at", "2"]])
