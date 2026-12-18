@@ -20,7 +20,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-plot = ["matplotlib"]
+plot = ["matplotlib>=3.5"]
 docs = ["sphinx", "pydata-sphinx-theme", "numpydoc", "myst-parser"]
 cuda12 = ["jax[cuda12]"]
 cuda13 = ["jax[cuda13]"]
@@ -33,7 +33,7 @@ Repository = "https://github.com/ahoelter/crunja"
 Changelog = "https://github.com/ahoelter/crunja/blob/main/CHANGELOG.md"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy", "matplotlib"]
+dev = ["pytest", "ruff", "mypy", "matplotlib>=3.5"]
 
 [tool.uv]
 conflicts = [[{ extra = "cuda12" }, { extra = "cuda13" }]]

@@ -39,6 +39,8 @@ class RunData(NamedTuple):
         initial state.
     fields : dict of str to numpy.ndarray
         The fields read, each of shape ``(n_snapshots, n1, n2, n3)``.
+    field_specs : dict of str to FieldSpec
+        The description of each field read: position, unit and symbol.
     """
 
     settings: dict[str, Any]
@@ -50,6 +52,7 @@ class RunData(NamedTuple):
     time: np.ndarray
     step: np.ndarray
     fields: dict[str, np.ndarray]
+    field_specs: dict[str, FieldSpec]
 
 
 class OutputFormat(NamedTuple):
@@ -113,7 +116,8 @@ def read(
     Returns
     -------
     RunData
-        The settings, coordinates, times, steps and the fields read.
+        The settings, coordinates, times, steps, the fields read and their
+        descriptions.
 
     Raises
     ------

@@ -9,8 +9,8 @@ Layout of the file (format version 1):
   run's precision, unit ``m``;
 - ``time`` (float64) and ``step`` (int64): one entry per snapshot;
 - ``fields/<name>``: shape ``(n_snapshots, n1, n2, n3)`` in the run's precision,
-  growing along the first axis, with the attributes ``unit`` and ``position`` of the
-  field.
+  growing along the first axis, with the attributes ``unit``, ``position`` and
+  ``symbol`` of the field; files written before the symbol was stored lack it.
 
 A snapshot of a field is one chunk of the dataset, or several if it is larger than
 1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are blocks
@@ -201,6 +201,7 @@ def create(
             )
             dataset.attrs["unit"] = specs[name].unit
             dataset.attrs["position"] = np.asarray(specs[name].position, np.float64)
+            dataset.attrs["symbol"] = specs[name].symbol
     except BaseException:
         with contextlib.suppress(Exception):
             f.close()
@@ -346,6 +347,17 @@ def _indices(snapshots: Snapshots, n: int) -> np.ndarray:
     return np.array([_index(snapshots, n)], dtype=np.int64)
 
 
+def _spec(name: str, dataset: h5py.Dataset) -> FieldSpec:
+    """Return the description of a stored field."""
+    p1, p2, p3 = (float(p) for p in dataset.attrs["position"])
+    return FieldSpec(
+        name,
+        (p1, p2, p3),
+        str(dataset.attrs["unit"]),
+        str(dataset.attrs.get("symbol", "")),
+    )
+
+
 def _take(dataset: h5py.Dataset, indices: np.ndarray) -> np.ndarray:
     """Read the entries ``indices`` along the first axis of a dataset."""
     if indices.size == 0:
@@ -381,7 +393,8 @@ def read(
     Returns
     -------
     RunData
-        The settings, coordinates, times, steps and the fields read.
+        The settings, coordinates, times, steps, the fields read and their
+        descriptions.
 
     Raises
     ------
@@ -429,6 +442,7 @@ def read(
             time=_take(f["time"], indices),
             step=_take(f["step"], indices),
             fields={name: _take(f["fields"][name], indices) for name in names},
+            field_specs={name: _spec(name, f["fields"][name]) for name in names},
         )
 
 

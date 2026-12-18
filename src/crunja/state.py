@@ -41,19 +41,27 @@ class FieldSpec:
         point, each in ``[0, 1)``; ``(0, 0, 0)`` on a collocated grid. Staggered
         grids put some fields at ``0.5``.
     unit : str
-        SI unit of the field, such as ``Pa`` or ``m/s``.
+        SI unit of the field, such as ``Pa`` or ``m/s``, in LaTeX math notation
+        without ``$``, such as ``kg/m^3``.
+    symbol : str, optional
+        Symbol of the field in LaTeX math notation without ``$``, such as ``p'`` or
+        ``u_1``, for the labels of plots; empty by default, and a plot then shows the
+        name.
     """
 
     name: str
     position: tuple[float, float, float]
     unit: str
+    symbol: str = ""
 
     def __post_init__(self) -> None:
         """Check the entries and store the position as a tuple of floats."""
         if not isinstance(self.name, str) or not self.name:
             raise ValueError(f"a field name must be a non-empty string: {self!r}")
-        if not isinstance(self.unit, str):
-            raise ValueError(f"a field unit must be a string: {self!r}")
+        if not isinstance(self.unit, str) or "$" in self.unit:
+            raise ValueError(f"a field unit must be a string without $: {self!r}")
+        if not isinstance(self.symbol, str) or "$" in self.symbol:
+            raise ValueError(f"a field symbol must be a string without $: {self!r}")
         try:
             position = tuple(float(p) for p in self.position)
         except (TypeError, ValueError):
