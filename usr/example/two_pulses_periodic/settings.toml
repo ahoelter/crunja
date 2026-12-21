@@ -1,0 +1,39 @@
+# Two Gaussian pressure pulses in a periodic box of 1 m with dx = 1 cm. The initial
+# condition two_pulses is not part of crunja: it is defined in pulse.py in this folder,
+# which [case] names.
+#
+# Run it from any folder, which then holds the output folder:
+#   crunja run /path/to/crunja/usr/example/two_pulses_periodic/settings.toml
+#   crunja plot_slice output
+
+[case]
+# The folder that holds pulse.py, as an absolute path. Change it to where this case
+# lies on your computer, also after copying or moving the case.
+folder = "~/crunja/usr/example/two_pulses_periodic"
+
+[equations]
+name = "linear_acoustic_p_u"
+
+[geometry]
+n = [100, 100, 100]
+x_min = [0.0, 0.0, 0.0]
+x_max = [1.0, 1.0, 1.0]
+
+[discretisation]
+diff = "explicit_central_o6"
+time = "rk4"
+
+[filter]
+name = "explicit_central_o6"
+
+[time]
+steps = 50
+dt = 2e-5  # s; 50 steps are 1 ms
+
+[initial_condition]
+name = "two_pulses"  # the options of pulse.py keep their defaults
+
+[io]
+directory = "output"
+snapshot_every = 10
+fields = ["pressure"]
