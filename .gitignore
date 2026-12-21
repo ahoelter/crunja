@@ -10,6 +10,10 @@ docs/_build/
 # Simulation output
 output/
 
+# Research cases: only the examples belong to the repository
+/usr/*
+!/usr/example/
+
 # Python and tool caches
 __pycache__/
 .pytest_cache/

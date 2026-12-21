@@ -97,6 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Field symbols: a field has an optional symbol for labels (`p'`, `u_1`, `u_2`, `u_3`),
   stored in the output; `crunja.read` returns the description of each field read. Units
   are LaTeX math notation, such as `kg/m^3`, and may not contain `$`.
+- Examples: `usr/example/gauss_pulse_periodic` runs a Gaussian pulse with built-in
+  blocks and plots it with `run.py`; `usr/example/two_pulses_periodic` adds an initial
+  condition of its own through its case folder. Own cases go next to them, as
+  `usr/<name>/<case>`; git ignores every folder in `usr/` except `usr/example/`.
+- Timing: `benchmarks/gauss_pulse_timing.py` times the time loop on the available
+  device, without the time to compile.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.
