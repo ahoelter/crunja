@@ -87,6 +87,9 @@ _KEYS = {
 # Start of the name that the settings of a run give to a block passed directly.
 _DIRECT = "passed directly: "
 
+# Calls of the time stepper timed before the first step of a run.
+_TIMED_CALLS = 10
+
 # Fractions of the stability limit of the time step: warning above, refusal above.
 _WARN_ABOVE = 0.90
 _REFUSE_ABOVE = 1.05
@@ -127,10 +130,9 @@ class Simulation(NamedTuple):
         speed of the initial state and the smallest spacing of the active axes.
     step : Step
         ``step(state, params, n)``: the state after step ``n``, counted from 1.
-    rhs_evaluations : int or None
-        The evaluations of the right-hand side in one step, as the time stepper
-        states them in its attribute ``rhs_evaluations``; None if it does not, and by
-        default.
+    stepper_call : Step
+        ``stepper_call(state, params, n)``: step ``n`` of the time stepper alone,
+        without the filter; ``run`` times it before the first step.
     """
 
     settings: Settings
@@ -141,7 +143,7 @@ class Simulation(NamedTuple):
     dt: float
     cfl: float
     step: Step
-    rhs_evaluations: int | None = None
+    stepper_call: Step
 
 
 # --- build ----------------------------------------------------------------------------
@@ -329,28 +331,6 @@ def _time_step(
     return dt, cfl
 
 
-def _rhs_evaluations(stepper: Any) -> int | None:
-    """Return the evaluations of the right-hand side per step a time stepper states.
-
-    None if it states none.
-    """
-    number = getattr(stepper, "rhs_evaluations", None)
-    if number is None:
-        return None
-    try:
-        if isinstance(number, bool):
-            raise TypeError
-        evaluations = operator.index(number)
-    except TypeError:
-        evaluations = 0
-    if evaluations < 1:
-        raise ValueError(
-            "the rhs_evaluations of the time stepper must be an integer >= 1, "
-            f"not {number!r}"
-        )
-    return evaluations
-
-
 def _make_step(
     stepper: Any,
     rhs: Any,
@@ -358,8 +338,12 @@ def _make_step(
     every: tuple[int, int, int],
     grid: Grid,
     dt: float,
-) -> Step:
-    """Make the function that advances the state by one step."""
+) -> tuple[Step, Step]:
+    """Make the step function and the call of the time stepper in it.
+
+    The first advances the state by one step; the second makes only the call of the
+    time stepper, without the filter.
+    """
     dtype = grid.dtype
     # Directions the filter acts in at all: interval > 0 and more than one point.
     filtered = [
@@ -368,13 +352,17 @@ def _make_step(
         if filter_ is not None and every[axis] > 0 and grid.active[axis]
     ]
 
-    def step(state: State, params: Params, n: jax.Array) -> State:
+    def stepper_call(state: State, params: Params, n: jax.Array) -> State:
         n = jnp.asarray(n)
         # Step n starts at t = (n - 1) dt, the time of the state it gets: the first
         # step starts at t = 0. CRUNA passes n dt to its time stepper for the same
         # step, so a time-dependent right-hand side (a source) is one dt later here.
         t = (n - 1).astype(dtype) * dt
-        state = stepper(rhs, state, params, t, dt)
+        return stepper(rhs, state, params, t, dt)
+
+    def step(state: State, params: Params, n: jax.Array) -> State:
+        n = jnp.asarray(n)
+        state = stepper_call(state, params, n)
         # Then the filter in direction x1, x2, x3, each when n is a multiple of its
         # interval.
         for axis, interval in filtered:
@@ -388,7 +376,7 @@ def _make_step(
                 state = lax.cond(n % interval == 0, apply, lambda s: s, state)
         return state
 
-    return step
+    return step, stepper_call
 
 
 def _check_step(step: Step, state: State, params: Params) -> None:
@@ -453,10 +441,9 @@ def build(
         If the initial condition does not return the fields of the equations as
         arrays of the grid's shape and type, if one step does not keep the names,
         shapes and types of the fields, if a block states a stability limit or
-        a modified wavenumber that is not a finite number > 0, if the time stepper
-        states a number of evaluations of the right-hand side that is not an integer
-        >= 1, or if a block asks for one option with two different defaults or for
-        ``name`` (a filter also for ``every``), which is not an option.
+        a modified wavenumber that is not a finite number > 0, or if a block asks for
+        one option with two different defaults or for ``name`` (a filter also for
+        ``every``), which is not an option.
     RuntimeError
         If a file of the case folder ends Python, for example with ``sys.exit()``.
 
@@ -537,8 +524,9 @@ def build(
             "state; it must be a finite number > 0"
         )
     dt, cfl = _time_step(settings, grid, s_max, diff_block, stepper)
-    evaluations = _rhs_evaluations(stepper)
-    step = _make_step(stepper, rhs, filter_, settings.filter_every, grid, dt)
+    step, stepper_call = _make_step(
+        stepper, rhs, filter_, settings.filter_every, grid, dt
+    )
     _check_step(step, state, params)
     if filter_options is not None:
         # A filter may read an option as late as in the step, which _check_step traced.
@@ -554,7 +542,7 @@ def build(
         dt=dt,
         cfl=cfl,
         step=step,
-        rhs_evaluations=evaluations,
+        stepper_call=stepper_call,
     )
 
 
@@ -566,7 +554,7 @@ def _compiled_loop(step: Step, n_steps: int) -> jax.stages.Wrapped:
     """Return the compiled loop of ``n_steps`` steps of a step function.
 
     The cache is small on purpose: a compiled loop keeps its step function alive, and
-    with it the grid and the blocks of a run. A run needs at most three entries.
+    with it the grid and the blocks of a run. A run needs at most four entries.
     """
 
     @jax.jit
@@ -729,22 +717,25 @@ def _step_line(
     block_steps: int,
     block_seconds: float,
     elapsed: float,
-    rhs_evaluations: int | None,
 ) -> str:
     """Return the progress line after a block of steps.
 
-    The time per step is that of the block; the time per evaluation of the right-hand
-    side follows from it. The time left assumes that the steps still to come take as
-    long as those done, with their output: ``elapsed`` is the time since the first
-    step.
+    The time per step is that of the block. The time left assumes that the steps
+    still to come take as long as those done, with their output: ``elapsed`` is the
+    time since the first step.
     """
     per_step = block_seconds / block_steps
     line = f"step {done} of {steps}, t = {done * dt:.6g} s, {per_step:.3g} s / step"
-    if rhs_evaluations is not None:
-        line += f" ({per_step / rhs_evaluations:.3g} s / RHS)"
     if done < steps:
         line += f", {_duration(elapsed / done * (steps - done))} left"
     return line
+
+
+def _stepper_line(calls: int, seconds: float) -> str:
+    """Return the line with the time per call of the time stepper."""
+    return (
+        f"time stepper: {seconds / calls:.3g} s / call, measured before the first step"
+    )
 
 
 def _total_line(steps: int, seconds: float) -> str:
@@ -798,12 +789,12 @@ def run(
     -----
     The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
     block ends earlier where a snapshot is due. The loops are compiled before the first
-    step, and the time this takes is logged. After each block the fields are checked
-    and the progress is logged, at level INFO of the logger ``crunja``: the step, the
-    time, the wall time per step in the block (with the check of the fields after it),
-    per evaluation of the right-hand side if
-    the time stepper states ``rhs_evaluations``, and the time left. The last line gives
-    the wall time of all steps.
+    step, and the time this takes is logged. Then the time stepper alone, without the
+    filter, is timed over a few calls on the initial state and the time per call is
+    logged, once. After each block the fields are checked and the progress is logged,
+    at level INFO of the logger ``crunja``: the step, the time, the wall time per step
+    in the block (with the check of the fields after it) and the time left. The last
+    line gives the wall time of all steps.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -827,7 +818,17 @@ def run(
         n: _compiled_loop(sim.step, n).lower(state, sim.params, first).compile()
         for n in sorted({n for n, _ in _blocks(steps, io)})
     }
+    calls = min(_TIMED_CALLS, steps)
+    stepper_loop = (
+        _compiled_loop(sim.stepper_call, calls)
+        .lower(state, sim.params, first)
+        .compile()
+    )
     logger.info("compiled in %s", _duration(time.perf_counter() - start))
+    # The time stepper alone, timed once on the initial state; the result is dropped.
+    start = time.perf_counter()
+    jax.block_until_ready(stepper_loop(state, sim.params, first))
+    logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
 
     done = last_snapshot = 0
     start = time.perf_counter()
@@ -859,7 +860,6 @@ def run(
                 n_steps,
                 block_seconds,
                 elapsed,
-                sim.rhs_evaluations,
             ),
         )
     logger.info("%s", _total_line(steps, time.perf_counter() - start))

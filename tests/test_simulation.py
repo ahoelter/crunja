@@ -766,32 +766,13 @@ def test_2d_run_equals_3d_run_constant_along_x3(minimal_settings):
     assert not np.asarray(state_3d["velocity_3"]).any()
 
 
-def test_simulation_states_the_evaluations_of_the_time_stepper(minimal_settings):
-    assert build(case(minimal_settings)).rhs_evaluations == 4
-
-
-def test_time_stepper_need_not_state_its_evaluations(minimal_settings):
-    def stepper(rhs, state, params, t, dt):
-        return rk4_step(rhs, state, params, t, dt)
-
-    stepper.imaginary_stability_limit = rk4_step.imaginary_stability_limit
-    assert build(case(minimal_settings), time=stepper).rhs_evaluations is None
-
-
-@pytest.mark.parametrize("number", [0, -4, 2.5, "4", True])
-def test_invalid_number_of_evaluations_is_refused(minimal_settings, number):
-    def stepper(rhs, state, params, t, dt):
-        return rk4_step(rhs, state, params, t, dt)
-
-    stepper.rhs_evaluations = number
-    with pytest.raises(ValueError, match="rhs_evaluations"):
-        build(case(minimal_settings), time=stepper)
-
-
-def test_number_of_evaluations_may_be_a_numpy_integer(minimal_settings):
-    def stepper(rhs, state, params, t, dt):
-        return rk4_step(rhs, state, params, t, dt)
-
-    stepper.rhs_evaluations = np.int64(4)
-    evaluations = build(case(minimal_settings), time=stepper).rhs_evaluations
-    assert evaluations == 4 and type(evaluations) is int
+def test_stepper_call_is_the_step_without_the_filter(minimal_settings):
+    sim = build(case(minimal_settings, filter_="explicit_central_o6"))
+    unfiltered = build(case(minimal_settings))
+    state, n = sim.initial_state, jnp.asarray(3, jnp.int32)
+    stepped = sim.stepper_call(state, sim.params, n)
+    expected = unfiltered.step(state, sim.params, n)
+    filtered = sim.step(state, sim.params, n)
+    for name in state:
+        np.testing.assert_array_equal(stepped[name], expected[name])
+    assert any(not np.array_equal(filtered[name], stepped[name]) for name in state)

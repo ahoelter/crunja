@@ -58,8 +58,6 @@ def rk4_step(rhs: RHS, state: State, params: Params, t: jax.Array, dt: float) ->
     ``rk4_step.imaginary_stability_limit`` is ``2√2``: the largest ``|λ| dt`` for
     which the amplification ``|1 + z + z²/2 + z³/6 + z⁴/24|`` with ``z = iλ dt``
     stays at most 1. The CFL check before a run reads it.
-    ``rk4_step.rhs_evaluations`` is 4, one per stage; the progress lines of a run
-    divide the time per step by it.
     """
     half = dt * 0.5
     # The four stages at t, t + dt/2, t + dt/2 and t + dt.
@@ -81,5 +79,3 @@ def rk4_step(rhs: RHS, state: State, params: Params, t: jax.Array, dt: float) ->
 # Largest |λ dt| on the imaginary axis with |R(iλ dt)| <= 1: |R(iy)|² = 1 - y⁶/72
 # + y⁸/576, which is 1 again at y = 2√2.
 rk4_step.imaginary_stability_limit = 2 * math.sqrt(2)  # type: ignore[attr-defined]
-# Four stages, one evaluation of the right-hand side each.
-rk4_step.rhs_evaluations = 4  # type: ignore[attr-defined]

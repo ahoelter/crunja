@@ -93,6 +93,7 @@ def test_command_shows_the_run(settings, capsys):
         "device: ",
         "CFL number 0.5 ",
         "compiled in ",
+        "time stepper: ",
         "step 2 of 4, ",
         "step 4 of 4, ",
         "4 steps in ",
