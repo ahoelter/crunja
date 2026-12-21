@@ -210,3 +210,15 @@ def test_scan_jit_and_gradient_as_in_a_run(precision):
     np.testing.assert_allclose(float(y), math.exp(-0.7 * time), rtol=1e-5)
     # d/dc exp(-c T) = -T exp(-c T)
     np.testing.assert_allclose(float(grad), -time * math.exp(-0.7 * time), rtol=1e-4)
+
+
+def test_rk4_states_its_evaluations_of_the_right_hand_side():
+    # The number the progress lines divide by: as many calls as the step makes.
+    calls = []
+
+    def rhs(state, params, t):
+        calls.append(t)
+        return state
+
+    rk4_step(rhs, {"q": jnp.ones(3)}, {}, jnp.zeros(()), 0.1)
+    assert rk4_step.rhs_evaluations == len(calls) == 4

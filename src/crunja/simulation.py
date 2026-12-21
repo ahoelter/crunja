@@ -30,8 +30,9 @@ import math
 import operator
 import os
 import tempfile
+import time
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -45,6 +46,7 @@ from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
 from crunja.io import OutputFormat
 from crunja.settings import (
+    IOSettings,
     RecordedOptions,
     Settings,
     SettingsError,
@@ -125,6 +127,10 @@ class Simulation(NamedTuple):
         speed of the initial state and the smallest spacing of the active axes.
     step : Step
         ``step(state, params, n)``: the state after step ``n``, counted from 1.
+    rhs_evaluations : int or None
+        The evaluations of the right-hand side in one step, as the time stepper
+        states them in its attribute ``rhs_evaluations``; None if it does not, and by
+        default.
     """
 
     settings: Settings
@@ -135,6 +141,7 @@ class Simulation(NamedTuple):
     dt: float
     cfl: float
     step: Step
+    rhs_evaluations: int | None = None
 
 
 # --- build ----------------------------------------------------------------------------
@@ -322,6 +329,28 @@ def _time_step(
     return dt, cfl
 
 
+def _rhs_evaluations(stepper: Any) -> int | None:
+    """Return the evaluations of the right-hand side per step a time stepper states.
+
+    None if it states none.
+    """
+    number = getattr(stepper, "rhs_evaluations", None)
+    if number is None:
+        return None
+    try:
+        if isinstance(number, bool):
+            raise TypeError
+        evaluations = operator.index(number)
+    except TypeError:
+        evaluations = 0
+    if evaluations < 1:
+        raise ValueError(
+            "the rhs_evaluations of the time stepper must be an integer >= 1, "
+            f"not {number!r}"
+        )
+    return evaluations
+
+
 def _make_step(
     stepper: Any,
     rhs: Any,
@@ -424,9 +453,10 @@ def build(
         If the initial condition does not return the fields of the equations as
         arrays of the grid's shape and type, if one step does not keep the names,
         shapes and types of the fields, if a block states a stability limit or
-        a modified wavenumber that is not a finite number > 0, or if a block asks for
-        one option with two different defaults or for ``name`` (a filter also for
-        ``every``), which is not an option.
+        a modified wavenumber that is not a finite number > 0, if the time stepper
+        states a number of evaluations of the right-hand side that is not an integer
+        >= 1, or if a block asks for one option with two different defaults or for
+        ``name`` (a filter also for ``every``), which is not an option.
     RuntimeError
         If a file of the case folder ends Python, for example with ``sys.exit()``.
 
@@ -507,6 +537,7 @@ def build(
             "state; it must be a finite number > 0"
         )
     dt, cfl = _time_step(settings, grid, s_max, diff_block, stepper)
+    evaluations = _rhs_evaluations(stepper)
     step = _make_step(stepper, rhs, filter_, settings.filter_every, grid, dt)
     _check_step(step, state, params)
     if filter_options is not None:
@@ -523,6 +554,7 @@ def build(
         dt=dt,
         cfl=cfl,
         step=step,
+        rhs_evaluations=evaluations,
     )
 
 
@@ -530,9 +562,7 @@ def build(
 
 
 @functools.lru_cache(maxsize=16)
-def _compiled_loop(
-    step: Step, n_steps: int
-) -> Callable[[State, Params, jax.Array], State]:
+def _compiled_loop(step: Step, n_steps: int) -> jax.stages.Wrapped:
     """Return the compiled loop of ``n_steps`` steps of a step function.
 
     The cache is small on purpose: a compiled loop keeps its step function alive, and
@@ -659,6 +689,69 @@ def _not_finite(state: State) -> str:
     return ", ".join(name for name in state if not finite[name])
 
 
+def _blocks(steps: int, io: IOSettings) -> Iterator[tuple[int, bool]]:
+    """Yield the blocks of a run: their steps, and whether a snapshot follows.
+
+    A block ends at the next progress message or the next snapshot.
+    """
+    done = last_snapshot = 0
+    while done < steps:
+        next_snapshot = min(last_snapshot + io.snapshot_every, steps)
+        n_steps = min(io.progress_every, next_snapshot - done)
+        done += n_steps
+        if done == next_snapshot:
+            last_snapshot = done
+        yield n_steps, done == next_snapshot
+
+
+def _duration(seconds: float) -> str:
+    """Return a duration as text, in s or in larger units.
+
+    Below a minute in s with three significant digits, else in whole minutes and
+    seconds, hours and minutes, or days and hours.
+    """
+    if seconds < 59.5:
+        return f"{seconds:.3g} s"
+    minutes, rest = divmod(round(seconds), 60)
+    if minutes < 60:
+        return f"{minutes} min {rest:02d} s"
+    hours, rest = divmod(round(seconds / 60), 60)
+    if hours < 24:
+        return f"{hours} h {rest:02d} min"
+    days, rest = divmod(round(seconds / 3600), 24)
+    return f"{days} d {rest:02d} h"
+
+
+def _step_line(
+    done: int,
+    steps: int,
+    dt: float,
+    block_steps: int,
+    block_seconds: float,
+    elapsed: float,
+    rhs_evaluations: int | None,
+) -> str:
+    """Return the progress line after a block of steps.
+
+    The time per step is that of the block; the time per evaluation of the right-hand
+    side follows from it. The time left assumes that the steps still to come take as
+    long as those done, with their output: ``elapsed`` is the time since the first
+    step.
+    """
+    per_step = block_seconds / block_steps
+    line = f"step {done} of {steps}, t = {done * dt:.6g} s, {per_step:.3g} s / step"
+    if rhs_evaluations is not None:
+        line += f" ({per_step / rhs_evaluations:.3g} s / RHS)"
+    if done < steps:
+        line += f", {_duration(elapsed / done * (steps - done))} left"
+    return line
+
+
+def _total_line(steps: int, seconds: float) -> str:
+    """Return the last line of a run: its steps, their time and the time per step."""
+    return f"{steps} steps in {_duration(seconds)}, {seconds / steps:.3g} s / step"
+
+
 def run(
     settings: Settings | str | os.PathLike[str] | Mapping[str, Any], **blocks: Any
 ) -> Path:
@@ -704,8 +797,13 @@ def run(
     Notes
     -----
     The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
-    block ends earlier where a snapshot is due. After each block the fields are checked
-    and the progress is logged, at level INFO of the logger ``crunja``.
+    block ends earlier where a snapshot is due. The loops are compiled before the first
+    step, and the time this takes is logged. After each block the fields are checked
+    and the progress is logged, at level INFO of the logger ``crunja``: the step, the
+    time, the wall time per step in the block (with the check of the fields after it),
+    per evaluation of the right-hand side if
+    the time stepper states ``rhs_evaluations``, and the time left. The last line gives
+    the wall time of all steps.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -720,14 +818,25 @@ def run(
     folder = _create_output(output, sim)
     output.append(folder, state, 0.0, 0)
 
-    steps = sim.settings.time.steps
+    steps, io = sim.settings.time.steps, sim.settings.io
+    # The loop of every block length is compiled first, so no block time includes it.
+    # Finding the lengths takes one pass over the blocks, as cheap as the loop's own.
+    start = time.perf_counter()
+    first = jnp.asarray(1, jnp.int32)
+    loops = {
+        n: _compiled_loop(sim.step, n).lower(state, sim.params, first).compile()
+        for n in sorted({n for n, _ in _blocks(steps, io)})
+    }
+    logger.info("compiled in %s", _duration(time.perf_counter() - start))
+
     done = last_snapshot = 0
-    while done < steps:
-        # One block of steps, up to the next message or the next snapshot.
-        next_snapshot = min(last_snapshot + sim.settings.io.snapshot_every, steps)
-        n_steps = min(sim.settings.io.progress_every, next_snapshot - done)
-        state = advance(sim.step, state, sim.params, done + 1, n_steps)
-        if names := _not_finite(state):
+    start = time.perf_counter()
+    for n_steps, snapshot in _blocks(steps, io):
+        block_start = time.perf_counter()
+        state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
+        names = _not_finite(state)  # waits for the device, so the block is done
+        block_seconds = time.perf_counter() - block_start
+        if names:
             key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
             raise NotFiniteError(
                 f"values are not finite at step {done + n_steps} in {names}; they "
@@ -737,8 +846,21 @@ def run(
                 "and the code."
             )
         done += n_steps
-        if done == next_snapshot:
+        if snapshot:
             output.append(folder, state, done * sim.dt, done)
             last_snapshot = done
-        logger.info("step %d of %d, t = %.6g s", done, steps, done * sim.dt)
+        elapsed = time.perf_counter() - start
+        logger.info(
+            "%s",
+            _step_line(
+                done,
+                steps,
+                sim.dt,
+                n_steps,
+                block_seconds,
+                elapsed,
+                sim.rhs_evaluations,
+            ),
+        )
+    logger.info("%s", _total_line(steps, time.perf_counter() - start))
     return folder

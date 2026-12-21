@@ -88,12 +88,18 @@ def test_command_shows_the_run(settings, capsys):
     assert err == ""
     assert out.startswith(banner(sys.stdout.encoding) + "\n")
     lines = out.removeprefix(banner(sys.stdout.encoding)).split("\n")[1:-1]
-    assert lines[0].startswith("device: ")
-    assert lines[1].startswith("CFL number 0.5 ")
-    assert [line.split(",")[0] for line in lines[2:-1]] == [
-        "step 2 of 4",
-        "step 4 of 4",
+    # The key lines in their order; further lines may stand between them.
+    keys = [
+        "device: ",
+        "CFL number 0.5 ",
+        "compiled in ",
+        "step 2 of 4, ",
+        "step 4 of 4, ",
+        "4 steps in ",
+        "output: out",
     ]
+    found = [[line.startswith(key) for line in lines].index(True) for key in keys]
+    assert found == sorted(found)
     assert lines[-1] == "output: out"
 
 

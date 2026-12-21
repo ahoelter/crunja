@@ -1,7 +1,8 @@
 """The command ``crunja run``: start a run from the terminal.
 
 ``crunja run settings.toml`` does the same as ``crunja.run("settings.toml")`` and
-shows the banner, the device, the CFL number, the progress and the output folder. As
+shows the banner, the device, the CFL number, the time to compile, the progress with
+the wall time per step and the time left, and the output folder. As
 for CRUNA, whose only argument is the parameter file, the settings file alone describes
 the run: the command has no options that change it. Without a file name it takes
 ``settings.toml`` in the current folder. JAX chooses the device; the environment

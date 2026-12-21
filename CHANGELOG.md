@@ -103,6 +103,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `usr/<name>/<case>`; git ignores every folder in `usr/` except `usr/example/`.
 - Timing: `benchmarks/gauss_pulse_timing.py` times the time loop on the available
   device, without the time to compile.
+- Times of a run: the loops are compiled before the first step and the time to compile
+  is shown; each progress line shows the wall time per step, per evaluation of the
+  right-hand side and the time left (`step 10 of 50, t = 0.0002 s, 0.21 s / step
+  (0.052 s / RHS), 8 s left`), the last line the time of all steps. A time stepper
+  states its evaluations per step in the attribute `rhs_evaluations` (4 for `rk4`).
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

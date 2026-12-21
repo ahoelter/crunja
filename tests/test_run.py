@@ -3,13 +3,14 @@
 import json
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
 import crunja
-from crunja import registry
+from crunja import registry, simulation
 from crunja.io.hdf5 import FILE_NAME
 from crunja.settings import SettingsError, load_settings
 from crunja.simulation import advance, build, run
@@ -349,3 +350,129 @@ def test_run_stops_on_blow_up(case):
     data = crunja.read(case["io"]["directory"])
     assert 200 <= data.step[-1] < 2000
     assert np.isfinite(data.fields["pressure"]).all()
+
+
+# --- times in the progress lines ------------------------------------------------------
+
+
+def run_messages(case, **blocks):
+    """Run the case; return the messages it logged."""
+    logger = logging.getLogger("crunja")
+    messages = []
+    handler = logging.Handler()
+    handler.emit = lambda record: messages.append(record.getMessage())
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        run(case, **blocks)
+    finally:
+        logger.setLevel(level)
+        logger.removeHandler(handler)
+    return messages
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (0.0123, "0.0123 s"),
+        (8.0, "8 s"),
+        (45.0, "45 s"),
+        (59.4, "59.4 s"),
+        (59.6, "1 min 00 s"),
+        (750.0, "12 min 30 s"),
+        (3599.7, "1 h 00 min"),
+        (3 * 3600 + 5 * 60, "3 h 05 min"),
+        (86399.0, "1 d 00 h"),
+        (2 * 86400 + 4 * 3600, "2 d 04 h"),
+    ],
+)
+def test_durations_switch_to_minutes_hours_and_days(seconds, text):
+    assert simulation._duration(seconds) == text
+
+
+def test_step_line_shows_the_times():
+    # Step 10 of 50 after a block of 10 steps in 2.1 s and 2 s since the first step.
+    line = simulation._step_line(10, 50, 2e-5, 10, 2.1, 2.0, 4)
+    assert (
+        line == "step 10 of 50, t = 0.0002 s, 0.21 s / step (0.0525 s / RHS), 8 s left"
+    )
+
+
+def test_step_line_without_evaluations_has_no_bracket():
+    line = simulation._step_line(10, 50, 2e-5, 10, 2.1, 2.0, None)
+    assert line == "step 10 of 50, t = 0.0002 s, 0.21 s / step, 8 s left"
+
+
+def test_last_step_line_has_no_time_left():
+    line = simulation._step_line(50, 50, 2e-5, 5, 1.0, 10.0, 4)
+    assert line == "step 50 of 50, t = 0.001 s, 0.2 s / step (0.05 s / RHS)"
+
+
+def test_total_line():
+    assert simulation._total_line(50, 10.4) == "50 steps in 10.4 s, 0.208 s / step"
+
+
+def test_run_logs_compile_time_step_times_and_total(case):
+    messages = run_messages(case)
+    compiled = [k for k, m in enumerate(messages) if m.startswith("compiled in ")]
+    steps = [k for k, m in enumerate(messages) if m.startswith("step ")]
+    assert len(compiled) == 1 and compiled[0] < steps[0]
+    assert messages[-1].startswith("10 steps in ") and messages[-1].endswith(
+        " s / step"
+    )
+    for k in steps:
+        assert " s / step (" in messages[k] and " s / RHS)" in messages[k]
+        assert messages[k].endswith(" left") == (k != steps[-1])
+
+
+def test_run_compiles_every_loop_before_the_first_step(case):
+    # 10 steps with a snapshot every 4: blocks of 4, 4 and 2 steps, two loops. The
+    # stepper below runs in Python once per trace, so it counts the compilations.
+    traces = []
+
+    def stepper(rhs, state, params, t, dt):
+        traces.append(1)
+        return rk4_step(rhs, state, params, t, dt)
+
+    stepper.imaginary_stability_limit = rk4_step.imaginary_stability_limit
+    at_message = []
+    logger = logging.getLogger("crunja")
+    handler = logging.Handler()
+    handler.emit = lambda record: at_message.append((record.getMessage(), len(traces)))
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        run(case, time=stepper)
+    finally:
+        logger.setLevel(level)
+        logger.removeHandler(handler)
+    compiled = next(n for m, n in at_message if m.startswith("compiled in "))
+    assert all(n == compiled for m, n in at_message if m.startswith("step "))
+    assert len(traces) == compiled
+
+
+def test_run_without_evaluations_shows_no_bracket(case):
+    def stepper(rhs, state, params, t, dt):
+        return rk4_step(rhs, state, params, t, dt)
+
+    stepper.imaginary_stability_limit = rk4_step.imaginary_stability_limit
+    lines = [m for m in run_messages(case, time=stepper) if m.startswith("step ")]
+    assert lines and not any("RHS" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("steps", "snapshot_every", "progress_every", "blocks"),
+    [
+        (10, 4, 100, [(4, True), (4, True), (2, True)]),
+        (10, 4, 3, [(3, False), (1, True), (3, False), (1, True), (2, True)]),
+        (10, 100, 4, [(4, False), (4, False), (2, True)]),
+        (7, 7, 7, [(7, True)]),
+    ],
+)
+def test_blocks_end_at_progress_messages_and_snapshots(
+    steps, snapshot_every, progress_every, blocks
+):
+    io = SimpleNamespace(snapshot_every=snapshot_every, progress_every=progress_every)
+    assert list(simulation._blocks(steps, io)) == blocks
