@@ -790,11 +790,13 @@ def run(
     The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
     block ends earlier where a snapshot is due. The loops are compiled before the first
     step, and the time this takes is logged. Then the time stepper alone, without the
-    filter, is timed over a few calls on the initial state and the time per call is
-    logged, once. After each block the fields are checked and the progress is logged,
-    at level INFO of the logger ``crunja``: the step, the time, the wall time per step
-    in the block (with the check of the fields after it) and the time left. The last
-    line gives the wall time of all steps.
+    filter, runs over the first ten steps (fewer if the run has fewer) from the initial
+    state, once to warm up and once timed; the results are dropped, and the time per
+    call is logged, once. The blocks should therefore have no side effects. After each
+    block the fields are checked and the progress is logged, at level INFO of the logger
+    ``crunja``: the step, the time, the wall time per step in the block (with the check
+    of the fields after it) and the time left. The last line gives the wall time of all
+    steps.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -818,6 +820,7 @@ def run(
         n: _compiled_loop(sim.step, n).lower(state, sim.params, first).compile()
         for n in sorted({n for n, _ in _blocks(steps, io)})
     }
+    # The time stepper alone, without the filter, as one loop over the first steps.
     calls = min(_TIMED_CALLS, steps)
     stepper_loop = (
         _compiled_loop(sim.stepper_call, calls)
@@ -825,10 +828,12 @@ def run(
         .compile()
     )
     logger.info("compiled in %s", _duration(time.perf_counter() - start))
-    # The time stepper alone, timed once on the initial state; the result is dropped.
+    # Run once to warm up, then timed; the results are dropped.
+    jax.block_until_ready(stepper_loop(state, sim.params, first))
     start = time.perf_counter()
     jax.block_until_ready(stepper_loop(state, sim.params, first))
     logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
+    del stepper_loop
 
     done = last_snapshot = 0
     start = time.perf_counter()
@@ -853,14 +858,7 @@ def run(
         elapsed = time.perf_counter() - start
         logger.info(
             "%s",
-            _step_line(
-                done,
-                steps,
-                sim.dt,
-                n_steps,
-                block_seconds,
-                elapsed,
-            ),
+            _step_line(done, steps, sim.dt, n_steps, block_seconds, elapsed),
         )
     logger.info("%s", _total_line(steps, time.perf_counter() - start))
     return folder

@@ -488,7 +488,12 @@ def test_stepper_is_timed_without_the_filter(case):
     at_message = []
     logger = logging.getLogger("crunja")
     handler = logging.Handler()
-    handler.emit = lambda record: at_message.append((record.getMessage(), len(runs)))
+
+    def emit(record):
+        jax.effects_barrier()  # every callback of the work done so far has run
+        at_message.append((record.getMessage(), len(runs)))
+
+    handler.emit = emit
     logger.addHandler(handler)
     level = logger.level
     logger.setLevel(logging.INFO)
@@ -497,8 +502,44 @@ def test_stepper_is_timed_without_the_filter(case):
     finally:
         logger.setLevel(level)
         logger.removeHandler(handler)
+    jax.effects_barrier()
     counts = dict(at_message)
     timed = next(m for m, _ in at_message if m.startswith("time stepper: "))
     compiled = next(m for m, _ in at_message if m.startswith("compiled in "))
     assert counts[timed] == counts[compiled]
     assert len(runs) > counts[timed]  # the steps themselves do filter
+
+
+@pytest.mark.parametrize(("steps", "calls"), [(3, 3), (10, 10)])
+def test_stepper_is_timed_after_a_warm_up_over_at_most_10_steps(case, steps, calls):
+    # The time stepper counts how often it runs before the first step: once to warm
+    # up, once timed, each over the first min(10, steps) steps.
+    runs = []
+
+    def stepper(rhs, state, params, t, dt):
+        jax.debug.callback(lambda: runs.append(1))
+        return rk4_step(rhs, state, params, t, dt)
+
+    stepper.imaginary_stability_limit = rk4_step.imaginary_stability_limit
+    case["time"]["steps"] = steps
+    at_message = []
+    logger = logging.getLogger("crunja")
+    handler = logging.Handler()
+
+    def emit(record):
+        jax.effects_barrier()
+        at_message.append((record.getMessage(), len(runs)))
+
+    handler.emit = emit
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        run(case, time=stepper)
+    finally:
+        logger.setLevel(level)
+        logger.removeHandler(handler)
+    counts = dict(at_message)
+    timed = next(m for m, _ in at_message if m.startswith("time stepper: "))
+    compiled = next(m for m, _ in at_message if m.startswith("compiled in "))
+    assert counts[timed] - counts[compiled] == 2 * calls
