@@ -7,7 +7,8 @@
 #   crunja plot_slice output
 
 [case]
-# The folder of this file. Change it if your clone of crunja lies elsewhere.
+# The folder that holds pulse.py, as an absolute path. Change it to where this case
+# lies on your computer, also after copying or moving the case.
 folder = "~/crunja/usr/example/two_pulses_periodic"
 
 [equations]
