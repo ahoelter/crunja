@@ -103,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `usr/<name>/<case>`; git ignores every folder in `usr/` except `usr/example/`.
 - Timing: `benchmarks/gauss_pulse_timing.py` times the time loop on the available
   device, without the time to compile.
+- Summary of a run: before the first step `crunja.run` logs what it computes, one line
+  per section of the settings stored with the run, with every block and every option it
+  used; `crunja.describe` returns it as text, and `crunja run` adds the date, the host
+  and the settings file.
 - Times of a run: the loops are compiled before the first step and the time to compile
   is shown; the time stepper alone, without the filter, is timed once before the first
   step; each progress line shows the wall time per step and the time left

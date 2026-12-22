@@ -16,7 +16,17 @@ from crunja.io import read
 from crunja.registry import register
 from crunja.settings import load_settings
 from crunja.simulation import Simulation, advance, build, run
+from crunja.summary import describe
 
-__all__ = ["Simulation", "advance", "build", "load_settings", "read", "register", "run"]
+__all__ = [
+    "Simulation",
+    "advance",
+    "build",
+    "describe",
+    "load_settings",
+    "read",
+    "register",
+    "run",
+]
 
 __version__ = "0.1.0.dev0"

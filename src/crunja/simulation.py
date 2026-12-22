@@ -54,6 +54,7 @@ from crunja.settings import (
     load_settings,
 )
 from crunja.state import FieldSpec, Params, State
+from crunja.summary import describe
 
 __all__ = [
     "NotFiniteError",
@@ -787,6 +788,8 @@ def run(
 
     Notes
     -----
+    The summary of the run, see :func:`crunja.describe`, is logged first.
+
     The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
     block ends earlier where a snapshot is due. The loops are compiled before the first
     step, and the time this takes is logged. Then the time stepper alone, without the
@@ -802,6 +805,8 @@ def run(
     file created.
     """
     sim = build(settings, **blocks)
+    for line in describe(sim).split("\n"):
+        logger.info("%s", line)
     output = _output_format(sim.settings.io.format)
     state = sim.initial_state
     if names := _not_finite(state):
