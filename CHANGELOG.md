@@ -112,6 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   step; each progress line shows the wall time per step and the time left
   (`step 10 of 50, t = 0.0002 s, 0.21 s / step, 8 s left`), the last line the time of
   all steps.
+- Faster steps on a CPU with a filter that acts in every step: the time stepper and the
+  filter are kept apart in the compiled step (1.8 to 2.7 times faster for the Gaussian
+  pulse on 100 and 128 points per direction); on a GPU the time is unchanged.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

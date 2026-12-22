@@ -364,6 +364,13 @@ def _make_step(
     def step(state: State, params: Params, n: jax.Array) -> State:
         n = jnp.asarray(n)
         state = stepper_call(state, params, n)
+        if filtered:
+            # Finish the time step before the filter reads it. Otherwise, on a CPU, XLA
+            # (the compiler behind JAX) merges the last update of the time stepper into
+            # the filter stencil and computes it again for every point the stencil
+            # reads; the step can then take several times as long. The results differ
+            # only by rounding.
+            state = lax.optimization_barrier(state)
         # Then the filter in direction x1, x2, x3, each when n is a multiple of its
         # interval.
         for axis, interval in filtered:
