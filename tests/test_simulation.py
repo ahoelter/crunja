@@ -13,6 +13,8 @@ import crunja
 from crunja import registry
 from crunja.diff import central_coefficients
 from crunja.diff.explicit_central import make_diff_o2, make_diff_o4, make_diff_o6
+from crunja.filter.pade_central import make_explicit_filter_o6
+from crunja.parallelism.single import make_fill_edge
 from crunja.settings import SettingsError, apply_precision, resolve_material
 from crunja.simulation import Simulation, advance, build
 from crunja.state import zeros_state
@@ -776,3 +778,80 @@ def test_stepper_call_is_the_step_without_the_filter(minimal_settings):
     for name in state:
         np.testing.assert_array_equal(stepped[name], expected[name])
     assert any(not np.array_equal(filtered[name], stepped[name]) for name in state)
+
+
+def step_equations(sim):
+    """The operations of one step, in the order in which JAX traces them."""
+    return jax.make_jaxpr(sim.step)(
+        sim.initial_state, sim.params, jnp.asarray(1, jnp.int32)
+    ).eqns
+
+
+@pytest.mark.parametrize("every", [(1, 1, 1), (0, 1, 0), (2, 2, 2)])
+def test_filter_is_kept_apart_from_the_time_stepper(minimal_settings, every):
+    # Stand-ins that are easy to find in the traced step: cos is the time stepper,
+    # sin the filter. All fields pass one barrier between the two.
+    def stepper(rhs, state, params, t, dt):
+        return {name: jnp.cos(value) for name, value in state.items()}
+
+    def make_filter(options, grid, fill_edge):
+        return lambda field, axis: jnp.sin(field)
+
+    s = case(minimal_settings, filter_="explicit_central_o6", every=every)
+    equations = step_equations(build(s, time=stepper, filter=make_filter))
+    names = [e.primitive.name for e in equations]
+    assert names.count("optimization_barrier") == 1
+    barrier = equations[names.index("optimization_barrier")]
+    stepped = [e.outvars[0] for e in equations if e.primitive.name == "cos"]
+    assert len(stepped) == len(NAMES)
+    assert set(barrier.invars) == set(stepped)
+    # The filter gets what leaves the barrier, never the fields before it.
+    filtering = [e for e in equations if e.primitive.name in ("sin", "cond")]
+    read = {v for e in filtering for v in e.invars if not hasattr(v, "val")}
+    assert set(barrier.outvars) <= read
+    assert not read & set(stepped)
+
+
+@pytest.mark.parametrize(
+    ("n", "filter_", "every"),
+    [
+        ((16, 16, 16), None, (1, 1, 1)),
+        ((16, 16, 16), "explicit_central_o6", (0, 0, 0)),
+        ((16, 16, 1), "explicit_central_o6", (0, 0, 1)),
+    ],
+)
+def test_step_without_a_filter_has_no_barrier(minimal_settings, n, filter_, every):
+    sim = build(case(minimal_settings, n=n, filter_=filter_, every=every))
+    names = [e.primitive.name for e in step_equations(sim)]
+    assert "optimization_barrier" not in names
+
+
+def test_barrier_changes_results_and_gradients_only_by_rounding(
+    minimal_settings, precision
+):
+    # The same step put together here without a barrier, in the same compiled loop.
+    s = case(minimal_settings, precision=precision, filter_="explicit_central_o6")
+    sim = build(s)
+    filter_ = make_explicit_filter_o6({}, sim.grid, make_fill_edge(sim.grid))
+
+    def step_without_barrier(state, params, n):
+        state = sim.stepper_call(state, params, n)
+        for axis in range(3):
+            state = {name: filter_(value, axis) for name, value in state.items()}
+        return state
+
+    def energy(c0, step):
+        state = advance(step, sim.initial_state, {**sim.params, "c0": c0}, 1, 5)
+        return jnp.sum(state["pressure"] ** 2), state
+
+    run = jax.value_and_grad(energy, has_aux=True)
+    (_, state), gradient = run(sim.params["c0"], sim.step)
+    (_, expected), expected_gradient = run(sim.params["c0"], step_without_barrier)
+    eps = float(jnp.finfo(sim.grid.dtype).eps)
+    for name in NAMES:
+        scale = float(jnp.max(jnp.abs(expected[name])))
+        np.testing.assert_allclose(
+            state[name], expected[name], rtol=0, atol=20 * eps * scale
+        )
+    assert float(gradient) != 0
+    assert float(gradient) == pytest.approx(float(expected_gradient), rel=1e3 * eps)
