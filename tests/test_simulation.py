@@ -764,3 +764,15 @@ def test_2d_run_equals_3d_run_constant_along_x3(minimal_settings):
         )
     assert not np.asarray(state_2d["velocity_3"]).any()
     assert not np.asarray(state_3d["velocity_3"]).any()
+
+
+def test_stepper_call_is_the_step_without_the_filter(minimal_settings):
+    sim = build(case(minimal_settings, filter_="explicit_central_o6"))
+    unfiltered = build(case(minimal_settings))
+    state, n = sim.initial_state, jnp.asarray(3, jnp.int32)
+    stepped = sim.stepper_call(state, sim.params, n)
+    expected = unfiltered.step(state, sim.params, n)
+    filtered = sim.step(state, sim.params, n)
+    for name in state:
+        np.testing.assert_array_equal(stepped[name], expected[name])
+    assert any(not np.array_equal(filtered[name], stepped[name]) for name in state)
