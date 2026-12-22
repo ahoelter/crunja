@@ -43,8 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its distance is the shortest periodic one, and in 2D and 1D runs it uses the active
   axes only.
 - Assembly: `crunja.build(settings)` makes a run from its settings (grid, building
-  blocks, initial state, time step and step function) and `crunja.advance` runs a block
-  of steps as one compiled loop that can be differentiated. A step is the time stepper
+  blocks, initial state, time step and step function) and `crunja.advance` runs a
+  number of steps as one compiled loop that can be differentiated. A step is the time stepper
   followed by the filter per direction at its interval, as in CRUNA. Blocks can also be
   passed to `build` directly. `import crunja` registers the built-in blocks.
 - CFL check: before a run the CFL number is logged and compared with the stability

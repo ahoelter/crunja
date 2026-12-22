@@ -2,12 +2,28 @@
 
 :func:`build` turns settings into a :class:`Simulation`: the grid, the building
 blocks named in the settings, the initial state, the time step and the function that
-advances the state by one step. :func:`advance` runs a block of steps as one
-compiled loop, and :func:`run` a whole case, from its settings to the output in the
-run folder. As in CRUNA's ``main/computation_direct.f90``, a step is one call of
-the time stepper followed by the filter in direction ``x1``, ``x2``, ``x3``, each in
-the steps its interval names. Unlike there, step ``n`` is computed with the start
-time ``(n - 1) dt``, the time of the state it starts from, not with ``n dt``.
+advances the state by one step. :func:`run` computes a whole case, from its settings
+to the output in the run folder. :func:`advance` computes a number of steps from
+Python, for example to take gradients; ``run`` does not call it, but both use the same
+compiled loop.
+
+The way from a settings file to a run::
+
+    settings -> grid -> edge-layer filler
+    edge-layer filler -> derivative -> right-hand side
+    edge-layer filler -> filter
+    right-hand side, time stepper, filter -> step -> compiled loop
+
+JAX does not run ``step`` line by line in every time step. To compile a loop it calls
+``step`` with placeholders in place of the arrays (this is called tracing), records the
+operations and compiles them. Checks and Python loops inside a step therefore run only
+while the loop is compiled and cost nothing during the run.
+
+As in CRUNA's ``main/computation_direct.f90``, a step is one call of the time stepper
+followed by the filter in direction ``x1``, ``x2``, ``x3``, each in the steps its
+interval names. Step ``n`` starts at ``(n - 1) dt``, the time of the state it gets.
+CRUNA passes ``n dt`` to its time stepper for the same step; the two differ only for a
+right-hand side that depends on time.
 
 Before the run the CFL number is checked against the stability limit of the scheme.
 For a right-hand side with imaginary eigenvalues, such as central differences in a
@@ -71,11 +87,10 @@ logger = logging.getLogger("crunja")
 type Step = Callable[[State, Params, jax.Array], State]
 """Step function ``(state, params, n)`` -> the state after step ``n``; ``n`` counts
 from 1, so step ``n`` starts at the time ``(n - 1) dt`` and the state after it
-belongs to ``n dt``. CRUNA's ``main/computation_direct.f90`` passes ``n dt`` to the
-time stepper for step ``n``; the two differ only for a right-hand side that depends
-on time."""
+belongs to ``n dt``."""
 
-# Kind of block -> the settings entry that names it.
+# Kind of block -> the settings entry that names it. The kind io is not here: build does
+# not need it, run looks it up.
 _KEYS = {
     "equations": "equations.name",
     "diff": "discretisation.diff",
@@ -130,7 +145,8 @@ class Simulation(NamedTuple):
         The CFL number of the run, ``s_max dt / min(dx)`` with the largest signal
         speed of the initial state and the smallest spacing of the active axes.
     step : Step
-        ``step(state, params, n)``: the state after step ``n``, counted from 1.
+        ``step(state, params, n)``: the state after step ``n``, counted from 1. It is
+        not compiled; ``advance`` and ``run`` compile a loop over it.
     stepper_call : Step
         ``stepper_call(state, params, n)``: step ``n`` of the time stepper alone,
         without the filter; ``run`` times it before the first step.
@@ -344,6 +360,10 @@ def _make_step(
 
     The first advances the state by one step; the second makes only the call of the
     time stepper, without the filter.
+
+    The grid, ``dt`` and the blocks are constants of the compiled step; to change them,
+    build again. Its inputs are ``state``, ``params`` and ``n``. The time is computed
+    from ``n``, not summed up over the steps, so rounding errors do not add up.
     """
     dtype = grid.dtype
     # Directions the filter acts in at all: interval > 0 and more than one point.
@@ -374,13 +394,15 @@ def _make_step(
         # Then the filter in direction x1, x2, x3, each when n is a multiple of its
         # interval.
         for axis, interval in filtered:
-
+            # Filter every field in the direction of this pass.
             def apply(s: State, axis: int = axis) -> State:
                 return jax.tree.map(lambda f: filter_(f, axis), s)
 
             if interval == 1:
                 state = apply(state)
             else:
+                # n is known only while the compiled loop runs, so a Python if cannot
+                # test it; lax.cond makes this choice during the run.
                 state = lax.cond(n % interval == 0, apply, lambda s: s, state)
         return state
 
@@ -394,6 +416,7 @@ def _check_step(step: Step, state: State, params: Params) -> None:
     stepper or filter that changes them would fail inside the compiled loop with a
     message that does not name the cause.
     """
+    # eval_shape finds the shapes and types of the result without computing it.
     after = jax.eval_shape(step, state, params, jnp.asarray(1, jnp.int32))
     if not isinstance(after, Mapping) or set(after) != set(state):
         got = sorted(after) if isinstance(after, Mapping) else type(after).__name__
@@ -481,6 +504,7 @@ def build(
         )
     if not isinstance(settings, Settings):
         settings = load_settings(settings)
+    # First of all: the 64-bit switch must be set before any array is made.
     dtype = apply_precision(settings.precision)
     grid = make_grid(settings.geometry, dtype)
     if not any(grid.active):
@@ -537,7 +561,8 @@ def build(
     )
     _check_step(step, state, params)
     if filter_options is not None:
-        # A filter may read an option as late as in the step, which _check_step traced.
+        # A filter may read an option as late as when the step is called; _check_step
+        # has traced the step by now.
         _check_options(filter_options, "filter", names["filter"])
         filter_options.close()
         used["filter"] = filter_options.used
@@ -561,16 +586,22 @@ def build(
 def _compiled_loop(step: Step, n_steps: int) -> jax.stages.Wrapped:
     """Return the compiled loop of ``n_steps`` steps of a step function.
 
-    The cache is small on purpose: a compiled loop keeps its step function alive, and
-    with it the grid and the blocks of a run. A run needs at most four entries.
+    JAX compiles again for every new function object, and each call here makes a new
+    ``loop``. The cache returns the loop made before, so it is compiled only once. It is
+    small on purpose: a compiled loop keeps its step function alive, and with it the
+    grid and the blocks of a run. A run needs at most four entries.
     """
 
     @jax.jit
     def loop(state: State, params: Params, first_step: jax.Array) -> State:
+        # lax.scan is the compiled form of
+        #     for n in numbers: state = step(state, params, n)
+        # The None stands for a result per step, which is not kept.
         def body(state: State, n: jax.Array) -> tuple[State, None]:
             return step(state, params, n), None
 
-        # The numbers of the steps of this block: first_step, first_step + 1, ...
+        # The numbers of the steps: first_step, first_step + 1, ... Their count n_steps
+        # is fixed when the loop is compiled, like the size of every array.
         numbers = first_step + jnp.arange(n_steps, dtype=jnp.int32)
         state, _ = lax.scan(body, state, numbers)
         return state
@@ -581,7 +612,7 @@ def _compiled_loop(step: Step, n_steps: int) -> jax.stages.Wrapped:
 def advance(
     step: Step, state: State, params: Params, first_step: int, n_steps: int
 ) -> State:
-    """Advance the state by a block of steps in one compiled loop.
+    """Advance the state by a number of steps in one compiled loop.
 
     Parameters
     ----------
@@ -592,7 +623,7 @@ def advance(
     params : Params
         The parameters of the equations.
     first_step : int
-        The number of the first step of the block; the steps of a run count from 1.
+        The number of the first step; the steps of a run count from 1.
     n_steps : int
         The number of steps, >= 0.
 
@@ -673,6 +704,8 @@ def _create_output(output: OutputFormat, sim: Simulation) -> Path:
     return folder
 
 
+# The check runs on the device: only one true or false per field is copied back, not the
+# fields.
 @jax.jit
 def _all_finite(state: State) -> dict[str, jax.Array]:
     """Tell for each field whether all its values are finite."""
@@ -686,9 +719,10 @@ def _not_finite(state: State) -> str:
 
 
 def _blocks(steps: int, io: IOSettings) -> Iterator[tuple[int, bool]]:
-    """Yield the blocks of a run: their steps, and whether a snapshot follows.
+    """Yield the stretches of a run: their steps, and whether a snapshot follows.
 
-    A block ends at the next progress message or the next snapshot.
+    A stretch is a number of steps computed in one compiled loop. It ends at the next
+    progress message or the next snapshot.
     """
     done = last_snapshot = 0
     while done < steps:
@@ -726,9 +760,9 @@ def _step_line(
     block_seconds: float,
     elapsed: float,
 ) -> str:
-    """Return the progress line after a block of steps.
+    """Return the progress line after a stretch of steps.
 
-    The time per step is that of the block. The time left assumes that the steps
+    The time per step is that of the stretch. The time left assumes that the steps
     still to come take as long as those done, with their output: ``elapsed`` is the
     time since the first step.
     """
@@ -797,16 +831,16 @@ def run(
     -----
     The summary of the run, see :func:`crunja.describe`, is logged first.
 
-    The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
-    block ends earlier where a snapshot is due. The loops are compiled before the first
-    step, and the time this takes is logged. Then the time stepper alone, without the
-    filter, runs over the first five steps (fewer if the run has fewer) from the initial
-    state, once to warm up and once timed; the results are dropped, and the time per
-    call is logged, once. The blocks should therefore have no side effects. After each
-    block the fields are checked and the progress is logged, at level INFO of the logger
-    ``crunja``: the step, the time, the wall time per step in the block (with the check
-    of the fields after it) and the time left. The last line gives the wall time of all
-    steps.
+    The steps run in stretches of ``io.progress_every`` steps, each one compiled loop; a
+    stretch ends earlier where a snapshot is due. The loops are compiled before the
+    first step, and the time this takes is logged. Then the time stepper alone, without
+    the filter, runs over the first five steps (fewer if the run has fewer) from the
+    initial state, once to warm up and once timed; the results are dropped, and the time
+    per call is logged, once. The building blocks should therefore have no side effects.
+    After each stretch the fields are checked and the progress is logged, at level INFO
+    of the logger ``crunja``: the step, the time, the wall time per step in the stretch
+    (with the check of the fields after it) and the time left. The last line gives the
+    wall time of all steps.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -825,15 +859,17 @@ def run(
 
     # --- before the first step: compile, and time the time stepper ---
     steps, io = sim.settings.time.steps, sim.settings.io
-    # The loop of every block length is compiled first, so no block time includes it.
-    # Finding the lengths takes one pass over the blocks, as cheap as the loop's own.
+    # The loop of every length that occurs is compiled first, so that no time per step
+    # includes compiling. JAX would compile at the first call; lower(...).compile()
+    # does it now, for arrays of these shapes and types.
     start = time.perf_counter()
     first = jnp.asarray(1, jnp.int32)
     loops = {
         n: _compiled_loop(sim.step, n).lower(state, sim.params, first).compile()
         for n in sorted({n for n, _ in _blocks(steps, io)})
     }
-    # The time stepper alone, without the filter, as one loop over the first steps.
+    # The time stepper alone, as one loop over the first steps: compared with the time
+    # per step, it shows roughly what the filter and the check of the fields add.
     calls = min(_TIMED_CALLS, steps)
     stepper_loop = (
         _compiled_loop(sim.stepper_call, calls)
@@ -841,21 +877,22 @@ def run(
         .compile()
     )
     logger.info("compiled in %s", _duration(time.perf_counter() - start))
-    # Run once to warm up, then timed; the results are dropped.
+    # Run once to warm up, then timed; the results are dropped. JAX returns before the
+    # computation is done, and block_until_ready waits for its end.
     jax.block_until_ready(stepper_loop(state, sim.params, first))
     start = time.perf_counter()
     jax.block_until_ready(stepper_loop(state, sim.params, first))
     logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
     del stepper_loop
 
-    # --- main loop: the time steps of the run, in blocks ---
+    # --- main loop: the time steps, in stretches of one compiled loop each ---
     done = last_snapshot = 0
     start = time.perf_counter()
     for n_steps, snapshot in _blocks(steps, io):
-        # One block: n_steps time steps as one compiled loop, from step done + 1.
+        # One stretch: n_steps time steps as one compiled loop, from step done + 1.
         block_start = time.perf_counter()
         state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
-        # Check the fields; this waits for the device, so the block time is complete.
+        # Check the fields; this waits for the device, so the measured time is complete.
         names = _not_finite(state)
         block_seconds = time.perf_counter() - block_start
         if names:
@@ -869,11 +906,11 @@ def run(
                 "and the code."
             )
         done += n_steps
-        # Write the snapshot if one is due after this block.
+        # Write the snapshot if one is due after this stretch.
         if snapshot:
             output.append(folder, state, done * sim.dt, done)
             last_snapshot = done
-        # Progress line: the time per step of this block, and the time left.
+        # Progress line: the time per step of this stretch, and the time left.
         elapsed = time.perf_counter() - start
         logger.info(
             "%s",

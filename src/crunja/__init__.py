@@ -1,4 +1,9 @@
-"""Finite-difference time-domain framework with gradient-based optimization."""
+"""Finite-difference time-domain framework with gradient-based optimization.
+
+crunja is a Python/JAX version of the Fortran toolkit CRUNA. Remarks such as "as
+CRUNA's ``main/computation_direct.f90``" compare the two codes; they are not needed to
+use crunja.
+"""
 
 # Importing the packages of the building blocks registers the built-in blocks; plot
 # imports matplotlib only when a plot is made.

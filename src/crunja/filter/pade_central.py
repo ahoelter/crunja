@@ -8,19 +8,21 @@ with the coefficients ``a_n(alpha)`` of [1]_, Table 1, for the orders ``2N`` = 2
 6, 8 and 10. At ``alpha = 0`` the left side is ``g_i`` alone, which gives the explicit
 filter of the blocks ``explicit_central_o*``
 
-    g_i = a_0 f_i + Σ_{n=1..N} (a_n / 2) (f_{i+n} + f_{i-n}),
+    g_i = a_0 f_i + Σ_{n=1..N} (a_n / 2) (f_{i+n} + f_{i-n}).
 
-the interior stencil of CRUNA's ``filter_pen_core_o*_i_c_o`` at ``filter.alpha = 0``,
-evaluated in the same order. In a periodic direction it wraps around as CRUNA's
-``filter_pen_core_o{2,6}_i_c_p``, which at ``alpha = 0`` reduce to this formula; CRUNA
-has no periodic filter of order 4, 8 or 10. The implicit filter (``alpha > 0``, blocks
-``implicit_central_o*``) is not implemented yet. CRUNA's default is ``alpha = 0.35`` (an
-implicit filter), crunja's is 0, so a CRUNA case without ``filter.alpha`` filters
-differently. All coefficients at ``alpha = 0`` are fractions with a power of two as
-denominator, so they are exact in single and double precision. The filter keeps
-constants and, for an even number of points, removes the odd-even mode
-``f_i = (-1)^i`` completely. The neighbours beyond the ends of the axis come from the
-edge layer. Along an inactive axis (one grid point) the field is returned unchanged.
+The filter keeps constants and, for an even number of points, removes the odd-even
+mode ``f_i = (-1)^i`` completely. All coefficients at ``alpha = 0`` are fractions with a
+power of two as denominator, so they are exact in single and double precision. The
+neighbours beyond the ends of the axis come from the edge layer. Along an inactive axis
+(one grid point) the field is returned unchanged. The implicit filter (``alpha > 0``,
+blocks ``implicit_central_o*``) is not implemented yet.
+
+Compared with CRUNA: the formula is the interior stencil of its
+``filter_pen_core_o*_i_c_o`` at ``filter.alpha = 0``, evaluated in the same order. In a
+periodic direction it wraps around as ``filter_pen_core_o{2,6}_i_c_p``, which at
+``alpha = 0`` reduce to this formula; CRUNA has no periodic filter of order 4, 8 or 10.
+CRUNA's default is ``alpha = 0.35`` (an implicit filter), crunja's is 0, so a CRUNA
+case without ``filter.alpha`` filters differently.
 
 References
 ----------
@@ -52,7 +54,8 @@ __all__ = [
 ]
 
 # Filter coefficients, Gaitonde & Visbal (2000), Table 1:
-# order -> (alpha -> (a_0, ..., a_N)).
+# order -> (alpha -> (a_0, ..., a_N)). The table holds for any alpha; the blocks below
+# use alpha = 0 only.
 _COEFFICIENTS: dict[int, Callable[[float], tuple[float, ...]]] = {
     2: lambda a: (1 / 2 + a, 1 / 2 + a),
     4: lambda a: (5 / 8 + 3 * a / 4, 1 / 2 + a, -1 / 8 + a / 4),

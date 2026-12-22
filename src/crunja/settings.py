@@ -75,6 +75,7 @@ _REQUIRED_SECTIONS = (
     "initial_condition",
 )
 
+# Stands for "no default given", since None can be a default.
 _MISSING: Any = object()
 
 
@@ -179,8 +180,10 @@ class TimeSettings:
     dt : float or None
         Step size in s, if given.
     cfl : float or None
-        CFL number, if given; then ``dt = cfl * min(dx) / c0``. Exactly one of
-        ``dt`` and ``cfl`` is set.
+        CFL number, if given; then ``dt = cfl * min(dx) / s_max``, with the smallest
+        spacing of the axes with more than one point and the largest signal speed
+        ``s_max`` (``c0`` in linear acoustics). Exactly one of ``dt`` and ``cfl`` is
+        set.
     """
 
     steps: int
@@ -230,7 +233,8 @@ class Settings:
     geometry : Geometry
         The ``[geometry]`` section.
     diff, time_stepper, precision : str
-        The keys ``diff``, ``time`` and ``precision`` of ``[discretisation]``.
+        The keys ``diff``, ``time`` and ``precision`` of ``[discretisation]``; its key
+        ``time`` names the scheme, the section ``[time]`` holds the steps.
     parallelism : str
         The key ``name`` of ``[parallelism]``.
     filter : BlockSpec or None

@@ -4,6 +4,21 @@ Every building block is registered under a kind and a name: most blocks are
 plain functions, a few are other objects, such as a set of equations. A settings
 file selects blocks by name, and users add their own blocks with :func:`register`
 without changing crunja.
+
+What a block of each kind is. Those of ``parallelism``, ``diff`` and ``filter`` are
+functions that make an operator for a grid:
+
+- ``parallelism``: ``(grid)`` -> ``fill_edge(f, axis, width)``,
+  :data:`crunja.parallelism.FillEdge`
+- ``diff``: ``(grid, fill_edge)`` -> ``diff(f, axis)``, :data:`crunja.diff.Diff`
+- ``filter``: ``(options, grid, fill_edge)`` -> ``filter(f, axis)``,
+  :data:`crunja.filter.Filter`
+- ``time``: the time stepper itself, ``(rhs, state, params, t, dt)`` -> the state at
+  ``t + dt``, :data:`crunja.time.Stepper`
+- ``initial_condition``: ``(grid, equations, params, options)`` -> the state at the
+  start, :data:`crunja.initial_condition.InitialCondition`
+- ``equations``: an :class:`crunja.equations.EquationSet`
+- ``io``: an :class:`crunja.io.OutputFormat`
 """
 
 import contextlib
@@ -22,7 +37,7 @@ KINDS: tuple[str, ...] = (
     "io",
 )
 
-# The only module-level mutable state in crunja: kind -> name -> block.
+# kind -> name -> block
 _REGISTRY: dict[str, dict[str, Any]] = {kind: {} for kind in KINDS}
 
 

@@ -7,15 +7,16 @@ are [1]_, eq. (2),
     ∂u_i/∂t = -(1 / rho0) ∂p/∂x_i,   i = 1, 2, 3,
 
 with ``p`` the pressure perturbation, ``u_i`` the velocity, ``rho0`` the density
-and ``c0`` the speed of sound of the background state. They are CRUNA's
-``linear_acoustic_p_u`` without boundary and force terms, evaluated in the same
-order. ``rho0`` and ``c0`` are parameters of the right-hand side, not constants of
-the code, so gradients can be taken with respect to them. They are independent
-inputs: CRUNA computes ``c0 = sqrt(gamma p0 / rho0)`` inside its right-hand side, so
-there a change of ``rho0`` at fixed ``p0`` also changes ``c0``; here a gradient with
-respect to ``rho0`` keeps ``c0`` fixed. In a 2D run (one grid
-point along ``x3``) the derivative along ``x3`` is zero, so ``velocity_3`` never
-changes and does not act on the pressure.
+and ``c0`` the speed of sound of the background state. ``rho0`` and ``c0`` are
+parameters of the right-hand side, not constants of the code, so gradients can be
+taken with respect to them. They are independent inputs: a gradient with respect to
+``rho0`` keeps ``c0`` fixed. In a 2D run (one grid point along ``x3``) the derivative
+along ``x3`` is zero, so ``velocity_3`` never changes and does not act on the pressure.
+
+Compared with CRUNA: the equations are its ``linear_acoustic_p_u`` without boundary
+and force terms, evaluated in the same order. CRUNA computes
+``c0 = sqrt(gamma p0 / rho0)`` inside its right-hand side, so there a change of
+``rho0`` at fixed ``p0`` also changes ``c0``.
 
 References
 ----------
@@ -95,6 +96,7 @@ def make_rhs(grid: Grid, diff: Diff) -> RHS:
     """
 
     def rhs(state: State, params: Params, t: jax.Array) -> State:
+        # These checks run while JAX compiles the step, not in every time step.
         if set(state) != _NAMES:
             missing = ", ".join(sorted(_NAMES - set(state))) or "none"
             unknown = ", ".join(sorted(set(state) - _NAMES)) or "none"
@@ -114,7 +116,7 @@ def make_rhs(grid: Grid, diff: Diff) -> RHS:
         c0 = jnp.asarray(params["c0"]).astype(grid.dtype)
         p = state["pressure"]
         u = (state["velocity_1"], state["velocity_2"], state["velocity_3"])
-        # Mass equation: ∂p/∂t = -rho0 c0² div u (as CRUNA: -rho0 * c0**2 * (...)).
+        # Mass equation: ∂p/∂t = -rho0 c0² div u.
         div_u = diff(u[0], 0) + diff(u[1], 1) + diff(u[2], 2)
         dp = -rho0 * c0**2 * div_u
         # Momentum equations: ∂u_i/∂t = -(∂p/∂x_i) / rho0.
@@ -159,6 +161,8 @@ def max_signal_speed(state: State, params: Params) -> jax.Array:
     return jnp.asarray(params["c0"]).astype(state["pressure"].dtype)
 
 
+# An equation set is an object, not a function, so register is called instead of written
+# as a decorator.
 LINEAR_ACOUSTIC_P_U = register("equations", "linear_acoustic_p_u")(
     EquationSet(
         fields=FIELDS,
