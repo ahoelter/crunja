@@ -510,10 +510,10 @@ def test_stepper_is_timed_without_the_filter(case):
     assert len(runs) > counts[timed]  # the steps themselves do filter
 
 
-@pytest.mark.parametrize(("steps", "calls"), [(3, 3), (10, 10)])
-def test_stepper_is_timed_after_a_warm_up_over_at_most_10_steps(case, steps, calls):
+@pytest.mark.parametrize(("steps", "calls"), [(3, 3), (10, 5)])
+def test_stepper_is_timed_after_a_warm_up_over_at_most_5_steps(case, steps, calls):
     # The time stepper counts how often it runs before the first step: once to warm
-    # up, once timed, each over the first min(10, steps) steps.
+    # up, once timed, each over the first min(5, steps) steps.
     runs = []
 
     def stepper(rhs, state, params, t, dt):

@@ -88,7 +88,7 @@ _KEYS = {
 _DIRECT = "passed directly: "
 
 # Calls of the time stepper timed before the first step of a run.
-_TIMED_CALLS = 10
+_TIMED_CALLS = 5
 
 # Fractions of the stability limit of the time step: warning above, refusal above.
 _WARN_ABOVE = 0.90
@@ -790,7 +790,7 @@ def run(
     The steps run in blocks of ``io.progress_every`` steps, each one compiled loop; a
     block ends earlier where a snapshot is due. The loops are compiled before the first
     step, and the time this takes is logged. Then the time stepper alone, without the
-    filter, runs over the first ten steps (fewer if the run has fewer) from the initial
+    filter, runs over the first five steps (fewer if the run has fewer) from the initial
     state, once to warm up and once timed; the results are dropped, and the time per
     call is logged, once. The blocks should therefore have no side effects. After each
     block the fields are checked and the progress is logged, at level INFO of the logger
@@ -811,6 +811,7 @@ def run(
     folder = _create_output(output, sim)
     output.append(folder, state, 0.0, 0)
 
+    # --- before the first step: compile, and time the time stepper ---
     steps, io = sim.settings.time.steps, sim.settings.io
     # The loop of every block length is compiled first, so no block time includes it.
     # Finding the lengths takes one pass over the blocks, as cheap as the loop's own.
@@ -835,14 +836,18 @@ def run(
     logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
     del stepper_loop
 
+    # --- main loop: the time steps of the run, in blocks ---
     done = last_snapshot = 0
     start = time.perf_counter()
     for n_steps, snapshot in _blocks(steps, io):
+        # One block: n_steps time steps as one compiled loop, from step done + 1.
         block_start = time.perf_counter()
         state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
-        names = _not_finite(state)  # waits for the device, so the block is done
+        # Check the fields; this waits for the device, so the block time is complete.
+        names = _not_finite(state)
         block_seconds = time.perf_counter() - block_start
         if names:
+            # Stop the run; the snapshots written so far are kept.
             key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
             raise NotFiniteError(
                 f"values are not finite at step {done + n_steps} in {names}; they "
@@ -852,13 +857,16 @@ def run(
                 "and the code."
             )
         done += n_steps
+        # Write the snapshot if one is due after this block.
         if snapshot:
             output.append(folder, state, done * sim.dt, done)
             last_snapshot = done
+        # Progress line: the time per step of this block, and the time left.
         elapsed = time.perf_counter() - start
         logger.info(
             "%s",
             _step_line(done, steps, sim.dt, n_steps, block_seconds, elapsed),
         )
+    # --- end of the main loop ---
     logger.info("%s", _total_line(steps, time.perf_counter() - start))
     return folder
