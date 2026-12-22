@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import warnings
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -338,3 +339,38 @@ def test_output_that_cannot_show_every_character(settings, monkeypatch):
     assert text.startswith(banner("ascii"))
     assert text.count(r"output: gr\xf6\xdfe") == 2
     assert r"earlier run, gr\xf6\xdfe" in text
+
+
+# --- the summary ----------------------------------------------------------------------
+
+
+def test_command_names_date_host_and_settings_file(settings, capsys, monkeypatch):
+    monkeypatch.setattr("platform.node", lambda: "a-host")
+    monkeypatch.setattr("crunja.cli.run.run", lambda settings: Path("out"))
+    before = datetime.now().replace(microsecond=0)
+    assert main(["run", "settings.toml"]) == 0
+    lines = capsys.readouterr().out.split("\n")
+    date = next(line for line in lines if line.startswith("date: "))
+    text, host = date.removeprefix("date: ").split(", host: ")
+    assert host == "a-host"
+    assert before <= datetime.fromisoformat(text) <= datetime.now()
+    assert f"settings: {Path.cwd() / 'settings.toml'}" in lines
+
+
+def test_command_shows_the_summary_before_the_first_step(settings, capsys):
+    assert main(["run", "settings.toml"]) == 0
+    lines = capsys.readouterr().out.split("\n")
+    names = [line.split(": ")[0] for line in lines]
+    first = next(k for k, line in enumerate(lines) if line.startswith("step "))
+    for section in ("equations", "geometry", "discretisation", "filter", "time", "io"):
+        assert names.index(section) < first
+
+
+def test_settings_file_name_the_output_cannot_show(settings, monkeypatch):
+    Path("settings.toml").rename("m\u00fcller_\u6ce2.toml")
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii"))
+    monkeypatch.setattr("crunja.cli.run.run", lambda settings: Path("out"))
+    assert main(["run", "m\u00fcller_\u6ce2.toml"]) == 0
+    sys.stdout.flush()
+    assert "m\\xfcller_\\u6ce2.toml" in raw.getvalue().decode("ascii")

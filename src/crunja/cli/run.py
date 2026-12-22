@@ -1,12 +1,13 @@
 """The command ``crunja run``: start a run from the terminal.
 
 ``crunja run settings.toml`` does the same as ``crunja.run("settings.toml")`` and shows
-the banner, the device, the CFL number, the time to compile, the time per call of the
-time stepper, the progress with the wall time per step and the time left, and the output
-folder. As for CRUNA, whose only argument is the parameter file, the settings file alone
-describes the run: the command has no options that change it. Without a file name it
-takes ``settings.toml`` in the current folder. JAX chooses the device; the environment
-variables ``JAX_PLATFORMS`` and ``CUDA_VISIBLE_DEVICES`` limit the choice.
+the banner, the date and host, the settings file, the device, the CFL number, the
+summary of the run (see :func:`crunja.describe`), the time to compile, the time per call
+of the time stepper, the progress with the wall time per step and the time left, and the
+output folder. As for CRUNA, whose only argument is the parameter file, the settings
+file alone describes the run: the command has no options that change it. Without a file
+name it takes ``settings.toml`` in the current folder. JAX chooses the device; the
+environment variables ``JAX_PLATFORMS`` and ``CUDA_VISIBLE_DEVICES`` limit the choice.
 
 The exit code is 0 after a complete run, 2 if the command line or the settings are
 wrong, and 1 if the run stops, for example at values that are not finite.
@@ -16,9 +17,12 @@ import argparse
 import contextlib
 import io
 import logging
+import os
+import platform
 import sys
 import warnings
 from collections.abc import Iterator
+from datetime import datetime
 from typing import Any
 
 import jax
@@ -95,9 +99,12 @@ def _run(file: str) -> int:
     print(banner(sys.stdout.encoding))
     device = jax.local_devices()[0]  # the one JAX puts the arrays on
     number = "" if device.platform == "cpu" else f" {device.id}"
-    print(f"device: {device.platform}{number}", flush=True)
     try:
         with _messages_shown():
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            print(f"date: {now}, host: {platform.node()}")
+            print(f"settings: {os.path.abspath(file)}")
+            print(f"device: {device.platform}{number}", flush=True)
             folder = run(settings)
             print(f"output: {folder}", flush=True)
     except SettingsError as err:

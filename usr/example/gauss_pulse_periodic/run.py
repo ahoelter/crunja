@@ -10,7 +10,7 @@ from pathlib import Path
 import crunja
 
 if __name__ == "__main__":
-    # Show the CFL number and the progress, as the command crunja run does.
+    # Show the summary of the run and its progress, as the command crunja run does.
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     folder = crunja.run(Path(__file__).with_name("settings.toml"))
     ax = crunja.plot.plot_slice(folder)
