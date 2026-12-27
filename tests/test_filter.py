@@ -238,11 +238,6 @@ def test_alpha_must_be_a_number(alpha):
         build(make_explicit_filter_o6, (16, 16, 16), options={"alpha": alpha})
 
 
-def test_unknown_option_is_refused():
-    with pytest.raises(SettingsError, match=r"^filter\.alpah: unknown option"):
-        build(make_explicit_filter_o6, (16, 16, 16), options={"alpah": 0.0})
-
-
 @pytest.mark.parametrize(("name", "order", "make"), ORDERS)
 def test_grid_too_small_is_refused_when_built(name, order, make):
     with pytest.raises(SettingsError, match=f"along x3 .* at least {order + 1} "):

@@ -41,7 +41,6 @@ highest wavenumbers, so a run slightly above it can still be stable.
 """
 
 import contextlib
-import errno
 import functools
 import logging
 import math
@@ -773,22 +772,13 @@ class _OwnFile:
         except (FileNotFoundError, NotADirectoryError):
             what = "was removed"
         else:
-            if self._is_own(now):
+            if os.path.samestat(os.fstat(self._descriptor), now):
                 return
             what = "was replaced, probably by another run"
         raise OutputReplacedError(
             f"the output file {str(self.file)!r} {what}; this run stops after step "
             f"{step}. Give each run an io.directory of its own"
         )
-
-    def _is_own(self, status: os.stat_result) -> bool:
-        assert self._descriptor is not None
-        try:
-            return os.path.samestat(os.fstat(self._descriptor), status)
-        except OSError as err:
-            if err.errno != errno.ESTALE:
-                raise
-            return False  # a network file system no longer knows a removed file
 
 
 def _start_output(

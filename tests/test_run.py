@@ -1,6 +1,5 @@
 """Runs from settings to the output folder."""
 
-import contextlib
 import errno
 import json
 import logging
@@ -670,29 +669,6 @@ def test_run_leaves_no_file_open(case, monkeypatch):
     with pytest.raises(simulation.OutputReplacedError):
         run_disturbed(case, monkeypatch, 4, file.unlink)
     assert open_files() == []
-
-
-def test_file_that_a_network_file_system_forgot(tmp_path, monkeypatch):
-    # NFS answers ESTALE for an open file that another computer has removed.
-    file = tmp_path / FILE_NAME
-    file.write_text("output")
-
-    def fstat(error):
-        def failing(descriptor):
-            raise OSError(error, os.strerror(error))
-
-        return failing
-
-    with contextlib.closing(simulation._OwnFile(file)) as own:
-        own.hold(file)
-        own.check(1)
-        monkeypatch.setattr(os, "fstat", fstat(errno.ESTALE))
-        with pytest.raises(simulation.OutputReplacedError, match="another run"):
-            own.check(2)
-        monkeypatch.setattr(os, "fstat", fstat(errno.EIO))
-        with pytest.raises(OSError, match="Input/output error"):
-            own.check(3)
-        monkeypatch.undo()
 
 
 def test_output_made_while_the_run_was_compiled_is_not_overwritten(case, monkeypatch):

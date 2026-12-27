@@ -43,12 +43,10 @@ import numpy as np
 from crunja.equations import EquationSet
 from crunja.geometry import Grid
 from crunja.registry import register
-from crunja.settings import AXES, SettingsError, check_known
+from crunja.settings import AXES, SettingsError
 from crunja.state import Params, State, zeros_state
 
 __all__ = ["gauss_pulse"]
-
-_OPTIONS = ("amplitude", "center", "gauss_width")
 
 
 def _number(value: object) -> float | None:
@@ -131,10 +129,8 @@ def gauss_pulse(
     Raises
     ------
     SettingsError
-        If an option is invalid or, outside a run, unknown (in a run
-        :func:`crunja.build` reports unknown options), the centre lies outside the box
-        along an active axis, there is no field ``pressure``, or the grid has no active
-        axis.
+        If an option is invalid, the centre lies outside the box along an active axis,
+        there is no field ``pressure``, or the grid has no active axis.
 
     Warns
     -----
@@ -142,7 +138,6 @@ def gauss_pulse(
         If the pulse does not fit the box: half the shortest active box length is
         less than ``4 * sigma``.
     """
-    check_known(options, "initial_condition", _OPTIONS)
     by_name = {f.name: f for f in equations.fields}
     if "pressure" not in by_name:
         raise SettingsError(

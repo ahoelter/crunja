@@ -42,7 +42,7 @@ from crunja.filter.base import Filter
 from crunja.geometry import Grid
 from crunja.parallelism import FillEdge, check_axis, check_width
 from crunja.registry import register
-from crunja.settings import SettingsError, check_known
+from crunja.settings import SettingsError
 
 __all__ = [
     "filter_coefficients",
@@ -122,7 +122,6 @@ def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
 
 def _check_options(options: Mapping[str, Any]) -> None:
     """Check the options of an explicit filter block: ``alpha`` absent or 0."""
-    check_known(options, "filter", ("alpha",))
     alpha = options.get("alpha", 0.0)
     if not _is_real(alpha) or (isinstance(alpha, float) and not math.isfinite(alpha)):
         raise SettingsError(f"filter.alpha: must be a number, not {alpha!r}")
@@ -188,8 +187,8 @@ def _docstring(order: int) -> str:
     Raises
     ------
     SettingsError
-        If an option other than ``alpha`` is given, ``alpha`` is not 0, or an
-        active axis has fewer than {order + 1} grid points.
+        If ``alpha`` is not 0, or an active axis has fewer than {order + 1} grid
+        points.
     ValueError
         From ``filter``, if ``axis`` is not 0, 1 or 2, or ``f`` does not have three
         axes with ``grid.n[axis]`` points along ``axis``.

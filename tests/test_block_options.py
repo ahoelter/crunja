@@ -118,7 +118,7 @@ def test_given_options_are_passed_unchanged(case, monkeypatch):
         seen["by key"] = options["level"]
         seen["by get"] = options.get("list", None)
         seen["missing"] = options.get("missing")
-        with pytest.raises(KeyError):
+        with pytest.raises(SettingsError):
             options["other"]
         return zeros_state(grid, equations.fields)
 
@@ -345,7 +345,6 @@ def test_missing_required_option_is_named(case, monkeypatch):
     with pytest.raises(SettingsError) as caught:
         build(case)
     assert str(caught.value) == "initial_condition.radius: required key is missing"
-    assert isinstance(caught.value, KeyError)  # what options[key] raises for a dict
 
 
 @pytest.mark.parametrize("key", ["name", "every"])
