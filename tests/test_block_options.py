@@ -118,7 +118,7 @@ def test_given_options_are_passed_unchanged(case, monkeypatch):
         seen["by key"] = options["level"]
         seen["by get"] = options.get("list", None)
         seen["missing"] = options.get("missing")
-        with pytest.raises(KeyError):
+        with pytest.raises(SettingsError):
             options["other"]
         return zeros_state(grid, equations.fields)
 
@@ -332,3 +332,53 @@ def test_option_asked_for_while_the_step_is_compiled(case):
         sim.step(sim.initial_state, sim.params, n)
     with pytest.raises(ValueError, match=r"filter\.late.*after the run was built"):
         crunja.advance(sim.step, sim.initial_state, sim.params, 1, 2)
+
+
+# --- a required option, and built-in blocks passed directly ---------------------------
+
+
+def test_missing_required_option_is_named(case, monkeypatch):
+    def block(grid, equations, params, options):
+        options["radius"]
+
+    use(monkeypatch, case, "initial_condition", block)
+    with pytest.raises(SettingsError) as caught:
+        build(case)
+    assert str(caught.value) == "initial_condition.radius: required key is missing"
+
+
+@pytest.mark.parametrize("key", ["name", "every"])
+def test_key_that_is_not_an_option_is_not_called_missing(case, key):
+    def my_filter(options, grid, fill_edge):
+        options[key]
+
+    with pytest.raises(ValueError, match=rf"filter\.{key} .*not an option"):
+        build(case, filter=my_filter)
+
+
+def test_leftover_option_of_a_built_in_block_passed_directly(case):
+    # The same warning as for any other block passed directly.
+    case["initial_condition"] = {"name": "mine", "gauss_width": 1.5, "radius": 0.1}
+    with pytest.warns(UserWarning, match=r"initial_condition\.radius is not used"):
+        sim = build(case, initial_condition=gauss_pulse)
+    assert "radius" not in sim.settings.initial_condition.options
+
+    case["initial_condition"] = {"name": "gauss_pulse", "gauss_width": 1.5}
+    case["filter"]["strength"] = 0.5
+    with pytest.warns(UserWarning, match=r"filter\.strength is not used"):
+        sim = build(case, filter=make_explicit_filter_o6)
+    assert dict(sim.settings.filter.options) == {"alpha": 0.0}
+
+
+@pytest.mark.parametrize(
+    ("section", "known"),
+    [
+        ("initial_condition", ["amplitude", "center", "gauss_width"]),
+        ("filter", ["alpha"]),
+    ],
+)
+def test_unknown_option_of_a_built_in_block_is_an_error(case, section, known):
+    case[section]["radius"] = 0.1
+    with pytest.raises(SettingsError, match=rf"^{section}\.radius: unknown") as caught:
+        build(case)
+    assert all(key in str(caught.value) for key in known)

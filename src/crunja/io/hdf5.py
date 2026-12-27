@@ -21,8 +21,9 @@ restart, can be added next to it later.
 
 The file is opened without HDF5's file locking. With locking, a program that holds
 the file open for reading, such as a notebook or a file viewer, makes the next
-append of the running simulation fail. Without it, nothing keeps two runs from
-writing the same file at once, and a reader that reads during an append can find
+append of the running simulation fail. Without it, nothing keeps two programs from
+writing the same file at once (:func:`crunja.run` stops if another run replaced its
+file), and a reader that reads during an append can find
 the last snapshot incomplete: :func:`read` leaves such a snapshot out. The
 environment variable ``HDF5_USE_FILE_LOCKING`` overrides this choice of crunja.
 """
@@ -41,9 +42,9 @@ import numpy as np
 
 import crunja
 from crunja.geometry import Grid, coordinates
-from crunja.io.base import OutputFormat, RunData, Snapshots
+from crunja.io.base import OutputFormat, RunData, Snapshots, stored_field_names
 from crunja.registry import register
-from crunja.settings import AXES, Settings, SettingsError
+from crunja.settings import AXES, Settings
 from crunja.state import FieldSpec, State
 
 __all__ = ["FILE_NAME", "FORMAT_VERSION", "HDF5", "append", "create", "read"]
@@ -161,13 +162,7 @@ def create(
     """
     path = Path(run_dir) / FILE_NAME
     specs = {spec.name: spec for spec in fields}
-    selected = list(specs) if settings.io.fields is None else list(settings.io.fields)
-    unknown = [name for name in selected if name not in specs]
-    if unknown:
-        raise SettingsError(
-            f"io.fields: no field named {', '.join(map(repr, unknown))}; the "
-            f"equations have {', '.join(specs)}"
-        )
+    selected = stored_field_names(settings, fields)
     info = _run_info(run_info)
     if path.exists():
         raise FileExistsError(f"{str(path)!r} exists; remove this earlier output first")
@@ -282,7 +277,7 @@ def append(run_dir: str | os.PathLike[str], state: State, t: float, step: int) -
                 f"step {step} is not after the last stored step {int(f['step'][n - 1])}"
             )
         # Grow every dataset to n + 1 and write entry n: the fields and the step,
-        # then, once they are on disk, the time, which completes the snapshot. An
+        # then, once they are written out, the time, which completes the snapshot. An
         # append that did not finish leaves datasets of unequal length or a time of
         # NaN; _complete leaves such a snapshot out, and this append writes over it.
         for name, value in values.items():

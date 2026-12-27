@@ -222,3 +222,15 @@ def test_timing_script(tmp_path):
     for word in ("device:", "precision: single", "grid: 16 x 16 x 16", "steps: 3"):
         assert word in out
     assert "million grid-point updates per second" in out
+
+
+def test_two_pulses_in_2d(tmp_path, blocks):
+    # The width counts grid spacings of the directions with more than one point, and
+    # the pulses lie in the plane, whatever their coordinate along x3.
+    settings = tomllib.loads(small(TWO, tmp_path).read_text())
+    full = np.asarray(build(settings).initial_state["pressure"])
+    settings["geometry"]["n"] = [32, 32, 1]
+    flat = np.asarray(build(settings).initial_state["pressure"])
+    assert flat.shape == (32, 32, 1)
+    # The plane of the 3D pulses next to their centres, x3 = 0.5, is point 16.
+    np.testing.assert_allclose(flat[:, :, 0], full[:, :, 16], rtol=1e-6)

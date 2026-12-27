@@ -156,7 +156,6 @@ def test_no_warning_when_the_pulse_fits():
 @pytest.mark.parametrize(
     ("options", "match"),
     [
-        ({"radius": 0.01}, r"^initial_condition\.radius: unknown option"),
         ({"center": [1.5, 0.5, 0.5]}, r"^initial_condition\.center: .*x1"),
         ({"center": [0.5, -0.1, 0.5]}, r"^initial_condition\.center: .*x2"),
         ({"center": [0.5, 0.5]}, r"^initial_condition\.center: "),

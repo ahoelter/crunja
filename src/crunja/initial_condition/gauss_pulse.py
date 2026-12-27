@@ -48,8 +48,6 @@ from crunja.state import Params, State, zeros_state
 
 __all__ = ["gauss_pulse"]
 
-_OPTIONS = ("amplitude", "center", "gauss_width")
-
 
 def _number(value: object) -> float | None:
     """Return ``value`` as a finite float, or None (bools and overflow included)."""
@@ -131,8 +129,8 @@ def gauss_pulse(
     Raises
     ------
     SettingsError
-        If an option is unknown or invalid, the centre lies outside the box along an
-        active axis, there is no field ``pressure``, or the grid has no active axis.
+        If an option is invalid, the centre lies outside the box along an active axis,
+        there is no field ``pressure``, or the grid has no active axis.
 
     Warns
     -----
@@ -140,12 +138,6 @@ def gauss_pulse(
         If the pulse does not fit the box: half the shortest active box length is
         less than ``4 * sigma``.
     """
-    for key in options:
-        if key not in _OPTIONS:
-            raise SettingsError(
-                f"initial_condition.{key}: unknown option; known options: "
-                f"{', '.join(_OPTIONS)}"
-            )
     by_name = {f.name: f for f in equations.fields}
     if "pressure" not in by_name:
         raise SettingsError(

@@ -520,3 +520,40 @@ def test_file_without_symbols_is_read(minimal_settings, tmp_path):
             del f["fields"][name].attrs["symbol"]
     spec = io.read(tmp_path).field_specs["pressure"]
     assert spec == FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa")
+
+
+def test_process_that_ends_during_an_append(minimal_settings, tmp_path):
+    # The process ends without closing the file, just before the time is written, which
+    # completes a snapshot. The fields and the step must have left the process by then:
+    # a time that arrives before them would mark an unfinished snapshot as complete.
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid, steps=(0, 20))
+    np.savez(tmp_path / "state.npz", **random_state(grid, 5))
+    script = (
+        "import os, sys, h5py, numpy as np\n"
+        "from crunja.io import hdf5\n"
+        "resize = h5py.Dataset.resize\n"
+        "def end_at_the_time(self, *args, **kwargs):\n"
+        "    if self.name == '/time':\n"
+        "        os._exit(3)\n"
+        "    return resize(self, *args, **kwargs)\n"
+        "h5py.Dataset.resize = end_at_the_time\n"
+        "state = dict(np.load(sys.argv[1] + '/state.npz'))\n"
+        "hdf5.append(sys.argv[1], state, 5e-4, 40)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script, str(tmp_path)], timeout=120)
+    assert done.returncode == 3
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f["step"][:].tolist() == [0, 20, 40]
+        np.testing.assert_array_equal(
+            f["fields/velocity_3"][2], random_state(grid, 5)["velocity_3"]
+        )
+        assert f["time"].shape == (2,)
+    # The unfinished snapshot is left out, and the next append takes its place.
+    assert io.read(tmp_path).step.tolist() == [0, 20]
+    HDF5.append(tmp_path, random_state(grid, 6), 6e-4, 48)
+    data = io.read(tmp_path)
+    assert data.step.tolist() == [0, 20, 48]
+    np.testing.assert_array_equal(
+        data.fields["pressure"][2], random_state(grid, 6)["pressure"]
+    )

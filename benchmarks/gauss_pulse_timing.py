@@ -43,6 +43,7 @@ def main() -> None:
         result = advance(sim.step, state, sim.params, 1, arguments.steps)
         jax.block_until_ready(result)
         seconds = time.perf_counter() - start
+        del result  # not kept in memory during the second run
     updates = n**3 * arguments.steps / seconds / 1e6
     device = jax.devices()[0]
     print(f"device: {device.platform} ({device.device_kind})")

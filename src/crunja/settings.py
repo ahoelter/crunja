@@ -200,7 +200,7 @@ class IOSettings:
     format : str
         Name of the output writer.
     directory : str
-        Output directory.
+        Output directory, as written; a ``~`` at its start is the home folder.
     snapshot_every : int
         Steps between two snapshots of the fields, >= 1.
     fields : tuple of str or None
@@ -313,9 +313,10 @@ class RecordedOptions(_FrozenDict):
 
     A block reads its options with ``options[key]`` or ``options.get(key, default)``.
     The record ``used`` holds each option asked for with the value the block got, the
-    given one or its default, so a run can be stored with every value it used. Looking
-    at the options in another way (``in``, ``len``, iteration, ``dict(options)``)
-    shows the given ones and is not recorded.
+    given one or its default, so a run can be stored with every value it used. Reading
+    an option that is not given with ``options[key]`` raises a :class:`SettingsError`:
+    it is a required one. Looking at the options in another way (``in``, ``len``,
+    iteration, ``dict(options)``) shows the given ones and is not recorded.
 
     CRUNA's ``get_parameter`` does the same: it writes the default of a missing
     parameter into the table of parameters.
@@ -348,6 +349,12 @@ class RecordedOptions(_FrozenDict):
         """End the record: from now on only options already asked for are given."""
         self._closed = True
 
+    def _refuse_taken(self, key: str) -> None:
+        if key in self._taken:
+            raise ValueError(
+                f"{self._section}.{key} is a key of the section, not an option"
+            )
+
     def _record(self, key: str, value: Any) -> None:
         where = f"{self._section}.{key}"
         if key not in self.used:
@@ -365,7 +372,10 @@ class RecordedOptions(_FrozenDict):
             )
 
     def __getitem__(self, key: str) -> Any:
-        """Return a given option and record it."""
+        """Return a given option and record it; it is an error if it is missing."""
+        if key not in self:
+            self._refuse_taken(key)
+            _fail(f"{self._section}.{key}", "required key is missing")
         value = super().__getitem__(key)
         self._record(key, value)
         return value
@@ -374,11 +384,9 @@ class RecordedOptions(_FrozenDict):
         """Return a given option or the default, and record it."""
         if key in self:
             return self[key]
-        where = f"{self._section}.{key}"
-        if key in self._taken:
-            raise ValueError(f"{where} is a key of the section, not an option")
+        self._refuse_taken(key)
         try:
-            value = _freeze(default, where)
+            value = _freeze(default, f"{self._section}.{key}")
         except SettingsError as err:
             raise SettingsError(f"{err}; this is the default of the block") from err
         self._record(key, value)

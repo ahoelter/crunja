@@ -8,6 +8,6 @@ An ``io`` block is an :class:`OutputFormat`. Built-in blocks:
 """
 
 from crunja.io import hdf5
-from crunja.io.base import OutputFormat, RunData, Snapshots, read
+from crunja.io.base import OutputFormat, RunData, Snapshots, read, stored_field_names
 
-__all__ = ["OutputFormat", "RunData", "Snapshots", "hdf5", "read"]
+__all__ = ["OutputFormat", "RunData", "Snapshots", "hdf5", "read", "stored_field_names"]
