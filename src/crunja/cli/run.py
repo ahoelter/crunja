@@ -30,7 +30,12 @@ import jax
 from crunja.cli.banner import banner
 from crunja.cli.base import error
 from crunja.settings import SettingsError, load_settings
-from crunja.simulation import NotFiniteError, OutputExistsError, run
+from crunja.simulation import (
+    NotFiniteError,
+    OutputExistsError,
+    OutputReplacedError,
+    run,
+)
 
 __all__ = ["add_command"]
 
@@ -110,7 +115,7 @@ def _run(file: str) -> int:
     except SettingsError as err:
         error(err)
         return 2
-    except (NotFiniteError, OutputExistsError) as err:
+    except (NotFiniteError, OutputExistsError, OutputReplacedError) as err:
         error(err)
         return 1
     return 0

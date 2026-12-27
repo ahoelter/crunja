@@ -40,6 +40,8 @@ warning; the limit is that of the unfiltered scheme, and the filter damps the
 highest wavenumbers, so a run slightly above it can still be stable.
 """
 
+import contextlib
+import errno
 import functools
 import logging
 import math
@@ -60,7 +62,7 @@ from crunja import registry
 from crunja.case import load_case
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
-from crunja.io import OutputFormat
+from crunja.io import OutputFormat, selected_fields
 from crunja.settings import (
     IOSettings,
     RecordedOptions,
@@ -75,6 +77,7 @@ from crunja.summary import describe
 __all__ = [
     "NotFiniteError",
     "OutputExistsError",
+    "OutputReplacedError",
     "Simulation",
     "Step",
     "advance",
@@ -119,7 +122,11 @@ class NotFiniteError(FloatingPointError):
 
 
 class OutputExistsError(FileExistsError):
-    """Raised when a run would replace existing output and must not."""
+    """Raised when a run would replace the output of another run and must not."""
+
+
+class OutputReplacedError(RuntimeError):
+    """Raised when a run stops because its output file is no longer the one it made."""
 
 
 class Simulation(NamedTuple):
@@ -465,9 +472,11 @@ def build(
         block that is not registered, give a grid without an axis of more than one
         point or too small for the stencils, or a time step more than 5 % above the
         stability limit of the scheme; if they give an option that the block they
-        name does not ask for; or if the default of an option cannot be stored.
+        name does not ask for, or lack one that it requires; or if the default of an
+        option cannot be stored.
     TypeError
-        If a keyword is not one of the kinds above.
+        If a keyword is not one of the kinds above, or ``equations`` is not an
+        :class:`crunja.equations.EquationSet`.
     ValueError
         If the initial condition does not return the fields of the equations as
         arrays of the grid's shape and type, if one step does not keep the names,
@@ -518,7 +527,14 @@ def build(
     # The options of each block, recorded as the block asks for them.
     used: dict[str, dict[str, Any]] = {}
 
-    equations: EquationSet = _lookup(blocks, "equations", settings.equations.name)
+    equations = _lookup(blocks, "equations", settings.equations.name)
+    if not isinstance(equations, EquationSet):
+        got = f"is not an EquationSet, but {type(equations).__name__}"
+        if "equations" in blocks:
+            raise TypeError(f"the block passed to build() as 'equations' {got}")
+        raise SettingsError(
+            f"equations.name: the block {settings.equations.name!r} {got}"
+        )
     # No set of equations takes options yet, so every given one is left over.
     options = RecordedOptions(settings.equations.options, "equations")
     _check_options(options, "equations", names["equations"])
@@ -682,26 +698,138 @@ def _output_format(name: str) -> OutputFormat:
     return block
 
 
-def _create_output(output: OutputFormat, sim: Simulation) -> Path:
-    """Start the output of a run in its folder; return the folder."""
-    folder = Path(sim.settings.io.directory)
+def _output_error(folder: Path, err: OSError) -> SettingsError:
+    """Return the error of a run that cannot write into its folder."""
+    reason = os.strerror(err.errno) if err.errno else err
+    return SettingsError(f"io.directory: cannot write to {str(folder)!r}: {reason}")
+
+
+def _output_folder(output: OutputFormat, io: IOSettings) -> Path:
+    """Return the folder of the output, made if needed.
+
+    It is an error if the run may not write there or may not replace the output that is
+    there. This comes before the loops are compiled, so such a run stops at once.
+    """
+    folder = Path(os.path.expanduser(io.directory))
     file = folder / output.file_name
-    info = {"dt": sim.dt, "cfl": sim.cfl}
-    if not file.exists():
-        output.create(folder, sim.settings, sim.grid, sim.fields, info)
-        return folder
-    if not sim.settings.io.overwrite:
-        raise OutputExistsError(
-            f"{str(file)!r} exists and io.overwrite is false; choose another "
-            "io.directory or remove the file"
-        )
-    logger.info("replacing the output of an earlier run, %s", file)
-    # The new file is made next to the old one and then takes its place, so an error
-    # in between does not cost the earlier result.
-    with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder) as new:
-        output.create(new, sim.settings, sim.grid, sim.fields, info)
-        (Path(new) / output.file_name).replace(file)
+    try:
+        refused = file.exists() and not io.overwrite
+        if not refused:
+            folder.mkdir(parents=True, exist_ok=True)
+            # Try to write: this makes an empty folder and removes it again.
+            with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder):
+                pass
+    except OSError as err:
+        raise _output_error(folder, err) from err
+    if refused:
+        raise _output_exists(file)
     return folder
+
+
+def _output_exists(file: Path) -> OutputExistsError:
+    return OutputExistsError(
+        f"{str(file)!r} exists and io.overwrite is false; choose another io.directory "
+        "or remove the file"
+    )
+
+
+class _OwnFile:
+    """The output file of a run, told apart from a file that took its place.
+
+    A second run in the same folder replaces the file. Without a check the first run
+    would add its snapshots to the output of the second one, without any sign of it.
+
+    A file is known by its device and its inode number: writing into it keeps them, a
+    new file under the same name has others. The run holds its file open, because the
+    system may give the number of a removed file to a new one, but not while it is open.
+    """
+
+    def __init__(self, file: Path) -> None:
+        self.file = file
+        self._descriptor: int | None = None
+
+    def hold(self, path: Path) -> None:
+        """Open the file the run has made, before or after it moves to its place."""
+        with contextlib.suppress(FileNotFoundError):  # a format may make no file
+            self._descriptor = os.open(path, os.O_RDONLY)
+
+    def close(self) -> None:
+        """Close the file; a failure here must not hide the error that ended the run."""
+        descriptor, self._descriptor = self._descriptor, None
+        if descriptor is not None:
+            with contextlib.suppress(OSError):
+                os.close(descriptor)
+
+    def check(self, step: int) -> None:
+        """Stop the run after ``step`` steps if its file was replaced or removed.
+
+        If the system cannot tell, for example because the folder may no longer be
+        searched, its ``OSError`` is raised as it is.
+        """
+        if self._descriptor is None:
+            return
+        try:
+            now = self.file.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            what = "was removed"
+        else:
+            if self._is_own(now):
+                return
+            what = "was replaced, probably by another run"
+        raise OutputReplacedError(
+            f"the output file {str(self.file)!r} {what}; this run stops after step "
+            f"{step}. Give each run an io.directory of its own"
+        )
+
+    def _is_own(self, status: os.stat_result) -> bool:
+        assert self._descriptor is not None
+        try:
+            return os.path.samestat(os.fstat(self._descriptor), status)
+        except OSError as err:
+            if err.errno != errno.ESTALE:
+                raise
+            return False  # a network file system no longer knows a removed file
+
+
+def _start_output(
+    output: OutputFormat, sim: Simulation, folder: Path, state: State, own: _OwnFile
+) -> None:
+    """Make the output file with the initial state; it replaces that of an earlier run.
+
+    ``own`` holds the file from the moment it is made.
+    """
+
+    def create(run_dir: str | Path) -> None:
+        info = {"dt": sim.dt, "cfl": sim.cfl}
+        output.create(run_dir, sim.settings, sim.grid, sim.fields, info)
+
+    file = own.file
+    try:
+        if not file.exists():
+            create(folder)  # refuses a file that has been made since the line above
+            own.hold(file)
+            output.append(folder, state, 0.0, 0)
+            return
+        if not sim.settings.io.overwrite:  # it was made while this run was compiled
+            raise _output_exists(file)
+        logger.info("replacing the output of an earlier run, %s", file)
+        # The new file is made next to the old one and takes its place when it holds the
+        # initial state, so an error in between does not cost the earlier result.
+        with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder) as new:
+            create(new)
+            output.append(new, state, 0.0, 0)
+            made = Path(new) / output.file_name
+            own.hold(made)
+            made.replace(file)
+    except OutputExistsError:
+        raise
+    except FileExistsError as err:
+        raise OutputExistsError(
+            f"another run has just made {str(file)!r}, or it is a link to a missing "
+            "file; give each run an io.directory of its own"
+        ) from err
+    except OSError as err:
+        raise _output_error(folder, err) from err
 
 
 # The check runs on the device: only one true or false per field is copied back, not the
@@ -813,7 +941,8 @@ def run(
     ------
     SettingsError
         If the settings are invalid or name an unknown block, output format or field,
-        or if the time step is refused.
+        if the time step is refused, or if the output cannot be started in the run
+        folder.
     TypeError, ValueError
         If a block is passed under an unknown keyword or does not do what a block of
         its kind must; see :func:`build`.
@@ -821,8 +950,13 @@ def run(
         If a file of the case folder ends Python; see :func:`build`.
     OutputExistsError
         A ``FileExistsError``: if the folder holds the output of an earlier run and
-        ``io.overwrite`` is false. Otherwise that output is replaced; other files in the
+        ``io.overwrite`` is false, or if another run makes its output there at the same
+        moment. Otherwise that output is replaced; other files in the
         folder stay.
+    OutputReplacedError
+        A ``RuntimeError``: if the output file was replaced, for example by a second run
+        in the same folder, or removed while the run was going. The new file is left as
+        it is.
     NotFiniteError
         A ``FloatingPointError``: if a field has a value that is NaN or infinite. The
         fields are checked every ``io.progress_every`` steps and before each snapshot is
@@ -843,20 +977,20 @@ def run(
     per step in the stretch (with the check of the fields after it) and the time left.
     The last line gives the wall time of all steps.
 
-    An earlier output is replaced only after the new run has been assembled and its
-    file created.
+    An earlier output is replaced just before the first step, when the loops have been
+    compiled and the new file holds the initial state.
     """
     sim = build(settings, **blocks)
     for line in describe(sim).split("\n"):
         logger.info("%s", line)
     output = _output_format(sim.settings.io.format)
+    selected_fields(sim.settings, sim.fields)  # refuses an unknown name at once
     state = sim.initial_state
     if names := _not_finite(state):
         raise NotFiniteError(
             f"the initial state has values that are not finite in {names}"
         )
-    folder = _create_output(output, sim)
-    output.append(folder, state, 0.0, 0)
+    folder = _output_folder(output, sim.settings.io)
 
     # --- before the first step: compile, and time the time stepper ---
     steps, io = sim.settings.time.steps, sim.settings.io
@@ -886,38 +1020,48 @@ def run(
     logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
     del stepper_loop
 
-    # --- main loop: the time steps, one call of a compiled loop per stretch ---
-    done = last_snapshot = 0
-    start = time.perf_counter()
-    for n_steps, snapshot in _blocks(steps, io):
-        # One stretch: n_steps time steps from step done + 1, by the loop of that length
-        # compiled above.
-        block_start = time.perf_counter()
-        state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
-        # Check the fields; this waits for the device, so the measured time is complete.
-        names = _not_finite(state)
-        block_seconds = time.perf_counter() - block_start
-        if names:
-            # Stop the run; the snapshots written so far are kept.
-            key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
-            raise NotFiniteError(
-                f"values are not finite at step {done + n_steps} in {names}; they "
-                f"arose after step {done}, and the last snapshot kept is that of step "
-                f"{last_snapshot} in {str(folder)!r}. If the run is unstable, reduce "
-                f"{key} (CFL number {sim.cfl:.4g}), use a filter or improve the setup "
-                "and the code."
+    # The run holds its output file open until it ends, see _OwnFile.
+    with contextlib.closing(_OwnFile(folder / output.file_name)) as own:
+        # Only now, just before the first step, does an earlier output give way: an
+        # error while compiling must not cost it.
+        _start_output(output, sim, folder, state, own)
+        # The initial state is stored; without this it would stay in memory.
+        sim = sim._replace(initial_state={})
+
+        # --- main loop: the time steps, one call of a compiled loop per stretch ---
+        done = last_snapshot = 0
+        start = time.perf_counter()
+        for n_steps, snapshot in _blocks(steps, io):
+            # One stretch: n_steps time steps from step done + 1, by the loop of that
+            # length compiled above.
+            block_start = time.perf_counter()
+            state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
+            # Check the fields; this waits for the device, so the measured time is
+            # complete.
+            names = _not_finite(state)
+            block_seconds = time.perf_counter() - block_start
+            if names:
+                # Stop the run; the snapshots written so far are kept.
+                key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
+                raise NotFiniteError(
+                    f"values are not finite at step {done + n_steps} in {names}; they "
+                    f"arose after step {done}, and the last snapshot kept is that of "
+                    f"step {last_snapshot} in {str(folder)!r}. If the run is unstable, "
+                    f"reduce {key} (CFL number {sim.cfl:.4g}), use a filter or improve "
+                    "the setup and the code."
+                )
+            done += n_steps
+            own.check(done)
+            # Write the snapshot if one is due after this stretch.
+            if snapshot:
+                output.append(folder, state, done * sim.dt, done)
+                last_snapshot = done
+            # Progress line: the time per step of this stretch, and the time left.
+            elapsed = time.perf_counter() - start
+            logger.info(
+                "%s",
+                _step_line(done, steps, sim.dt, n_steps, block_seconds, elapsed),
             )
-        done += n_steps
-        # Write the snapshot if one is due after this stretch.
-        if snapshot:
-            output.append(folder, state, done * sim.dt, done)
-            last_snapshot = done
-        # Progress line: the time per step of this stretch, and the time left.
-        elapsed = time.perf_counter() - start
-        logger.info(
-            "%s",
-            _step_line(done, steps, sim.dt, n_steps, block_seconds, elapsed),
-        )
-    # --- end of the main loop ---
-    logger.info("%s", _total_line(steps, time.perf_counter() - start))
+        # --- end of the main loop ---
+        logger.info("%s", _total_line(steps, time.perf_counter() - start))
     return folder

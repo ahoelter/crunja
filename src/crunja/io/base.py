@@ -9,10 +9,10 @@ import numpy as np
 
 from crunja import registry
 from crunja.geometry import Grid
-from crunja.settings import Settings
+from crunja.settings import Settings, SettingsError
 from crunja.state import FieldSpec, State
 
-__all__ = ["OutputFormat", "RunData", "Snapshots", "read"]
+__all__ = ["OutputFormat", "RunData", "Snapshots", "read", "selected_fields"]
 
 type Snapshots = int | slice | Sequence[int] | None
 """Which snapshots to read: one number, a slice, several numbers, or all (None)."""
@@ -62,12 +62,16 @@ class OutputFormat(NamedTuple):
     ----------
     file_name : str
         The file the format writes into the run folder; :func:`read` finds the
-        format of a run folder by it.
+        format of a run folder by it. ``create`` makes this file, and ``append`` writes
+        into it and never puts a new one in its place: :func:`crunja.run` would take
+        the new one for the output of another run and stop. The output of a format whose
+        ``create`` makes no such file is not protected against another run.
     create : callable
         ``create(run_dir, settings, grid, fields, run_info)`` starts the output of a
         run in the folder ``run_dir``: the settings, the grid, which of the
         ``fields`` (a sequence of :class:`~crunja.state.FieldSpec`) are written, and
-        ``run_info``, a mapping of names to numbers such as ``dt`` and ``cfl``.
+        ``run_info``, a mapping of names to numbers such as ``dt`` and ``cfl``. It
+        raises ``FileExistsError`` if the file exists.
     append : callable
         ``append(run_dir, state, t, step)`` adds the snapshot of ``state`` at time
         ``t`` after time step ``step``.
@@ -89,6 +93,38 @@ class OutputFormat(NamedTuple):
     ]
     append: Callable[[str | os.PathLike[str], State, float, int], None]
     read: Callable[..., RunData]
+
+
+def selected_fields(settings: Settings, fields: Sequence[FieldSpec]) -> list[str]:
+    """Return the names of the fields a run writes, those of ``io.fields`` or all.
+
+    Parameters
+    ----------
+    settings : Settings
+        The settings of the run.
+    fields : sequence of FieldSpec
+        The fields of the equations.
+
+    Returns
+    -------
+    list of str
+        The names, in the order of ``io.fields`` or of the equations.
+
+    Raises
+    ------
+    SettingsError
+        If ``io.fields`` names a field the equations do not have.
+    """
+    names = [spec.name for spec in fields]
+    if settings.io.fields is None:
+        return names
+    unknown = [name for name in settings.io.fields if name not in names]
+    if unknown:
+        raise SettingsError(
+            f"io.fields: no field named {', '.join(map(repr, unknown))}; the "
+            f"equations have {', '.join(names)}"
+        )
+    return list(settings.io.fields)
 
 
 def read(

@@ -1,7 +1,11 @@
 """Runs from settings to the output folder."""
 
+import contextlib
+import errno
 import json
 import logging
+import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -543,3 +547,293 @@ def test_stepper_is_timed_after_a_warm_up_over_at_most_5_steps(case, steps, call
     timed = next(m for m, _ in at_message if m.startswith("time stepper: "))
     compiled = next(m for m, _ in at_message if m.startswith("compiled in "))
     assert counts[timed] - counts[compiled] == 2 * calls
+
+
+# --- the output file during a run -----------------------------------------------------
+
+
+def run_disturbed(case, monkeypatch, step, disturb):
+    """Run a case and call ``disturb`` once, right after the snapshot of ``step``."""
+
+    def append(run_dir, state, t, n):
+        crunja.io.hdf5.append(run_dir, state, t, n)
+        if n == step:
+            disturb()
+
+    disturbed = crunja.io.hdf5.HDF5._replace(append=append)
+    monkeypatch.setitem(registry._REGISTRY["io"], "disturbed", disturbed)
+    first = {**case, "io": {**case["io"], "format": "disturbed"}}
+    # Removed again at the end: crunja.read refuses a file that two formats claim.
+    try:
+        return run(first)
+    finally:
+        monkeypatch.delitem(registry._REGISTRY["io"], "disturbed")
+
+
+def messages_before_the_error(caplog, case, error, match):
+    """Run a case that must fail; return what was logged until then."""
+    caplog.clear()
+    with (
+        caplog.at_level(logging.INFO, logger="crunja"),
+        pytest.raises(error, match=match),
+    ):
+        run(case)
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(m.startswith("equations: ") for m in messages)  # the summary
+    return messages
+
+
+def second_run(case):
+    """Settings of another run in the same folder."""
+    return {**case, "time": {"steps": 2, "cfl": 0.25}}
+
+
+def assert_output_of_the_second_run(case):
+    data = crunja.read(case["io"]["directory"])
+    assert data.step.tolist() == [0, 2]
+    assert data.settings["time"] == {"steps": 2, "cfl": 0.25}
+    assert data.run_info["cfl"] == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(("replaced", "noticed"), [(0, 4), (4, 8)])
+@pytest.mark.parametrize("remove", [False, True], ids=["replaced", "made anew"])
+def test_run_stops_when_another_run_took_its_output(
+    case, monkeypatch, replaced, noticed, remove
+):
+    # The second run starts and ends between two snapshots of the first one. If the
+    # folder was removed before, its file may get the inode number of the old one.
+    folder = Path(case["io"]["directory"])
+
+    def disturb():
+        if remove:
+            shutil.rmtree(folder)
+        run(second_run(case))
+
+    with pytest.raises(
+        simulation.OutputReplacedError,
+        match=rf"snapshots\.h5.*another run.*after step {noticed}\.",
+    ):
+        run_disturbed(case, monkeypatch, replaced, disturb)
+    assert_output_of_the_second_run(case)
+
+
+def test_run_that_moves_its_file_last_keeps_the_output(case, monkeypatch):
+    # Both runs replace an earlier output. The first one moves its file into place after
+    # the second one has ended, so the output is that of the first run alone.
+    run(case)
+    folder = run_disturbed(case, monkeypatch, 0, lambda: run(second_run(case)))
+    data = crunja.read(folder)
+    assert data.step.tolist() == [0, 4, 8, 10]
+    assert data.settings["time"] == {"steps": 10, "cfl": 0.5}
+
+
+def test_run_stops_when_its_output_was_removed(case, monkeypatch):
+    # Noticed after the next stretch of steps, not only at the next snapshot.
+    case["io"].update(snapshot_every=8, progress_every=2)
+    file = Path(case["io"]["directory"]) / FILE_NAME
+    with pytest.raises(
+        simulation.OutputReplacedError, match=r"was removed.*after step 2\."
+    ):
+        run_disturbed(case, monkeypatch, 0, file.unlink)
+    assert not file.exists()
+
+
+def test_output_can_be_read_during_a_run(case, monkeypatch):
+    folder = Path(case["io"]["directory"])
+    seen = []
+
+    def read_and_keep_open():
+        seen.append(crunja.io.hdf5.read(folder))
+        seen.append((folder / FILE_NAME).open("rb"))
+
+    try:
+        run_disturbed(case, monkeypatch, 4, read_and_keep_open)
+    finally:
+        for handle in seen[1:]:
+            handle.close()
+    assert seen[0].step.tolist() == [0, 4]
+    assert crunja.read(folder).step.tolist() == [0, 4, 8, 10]
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs /proc")
+def test_run_leaves_no_file_open(case, monkeypatch):
+    file = Path(case["io"]["directory"]) / FILE_NAME
+
+    def open_files():
+        links = [os.path.realpath(link) for link in Path("/proc/self/fd").iterdir()]
+        return [link for link in links if link.startswith(str(file))]
+
+    during = []
+    run_disturbed(case, monkeypatch, 4, lambda: during.extend(open_files()))
+    assert during == [str(file)]
+    assert open_files() == []
+    with pytest.raises(simulation.OutputReplacedError):
+        run_disturbed(case, monkeypatch, 4, file.unlink)
+    assert open_files() == []
+
+
+def test_file_that_a_network_file_system_forgot(tmp_path, monkeypatch):
+    # NFS answers ESTALE for an open file that another computer has removed.
+    file = tmp_path / FILE_NAME
+    file.write_text("output")
+
+    def fstat(error):
+        def failing(descriptor):
+            raise OSError(error, os.strerror(error))
+
+        return failing
+
+    with contextlib.closing(simulation._OwnFile(file)) as own:
+        own.hold(file)
+        own.check(1)
+        monkeypatch.setattr(os, "fstat", fstat(errno.ESTALE))
+        with pytest.raises(simulation.OutputReplacedError, match="another run"):
+            own.check(2)
+        monkeypatch.setattr(os, "fstat", fstat(errno.EIO))
+        with pytest.raises(OSError, match="Input/output error"):
+            own.check(3)
+        monkeypatch.undo()
+
+
+def test_output_made_while_the_run_was_compiled_is_not_overwritten(case, monkeypatch):
+    case["io"]["overwrite"] = False
+    stepper_line = simulation._stepper_line
+
+    def second_run_first(calls, seconds):
+        monkeypatch.setattr(simulation, "_stepper_line", stepper_line)
+        run(second_run(case))
+        return stepper_line(calls, seconds)
+
+    monkeypatch.setattr(simulation, "_stepper_line", second_run_first)
+    with pytest.raises(simulation.OutputExistsError, match=r"io\.overwrite is false"):
+        run(case)
+    assert_output_of_the_second_run(case)
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_two_runs_that_make_their_output_at_the_same_time(case, monkeypatch, overwrite):
+    # The second run makes the file after the first one has seen that there is none.
+    case["io"]["overwrite"] = overwrite
+    hdf5 = crunja.io.hdf5.HDF5
+
+    def create(*args):
+        monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", hdf5)
+        run(second_run(case))
+        hdf5.create(*args)
+
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", hdf5._replace(create=create))
+    with pytest.raises(simulation.OutputExistsError, match="another run"):
+        run(case)
+    assert_output_of_the_second_run(case)
+
+
+@pytest.mark.parametrize("phase", ["compiling", "timing"])
+def test_failure_before_the_first_step_keeps_existing_output(case, monkeypatch, phase):
+    folder = run(case)
+    before = (folder / FILE_NAME).read_bytes()
+
+    def fail(*args):
+        raise MemoryError(f"while {phase}")
+
+    function = {"compiling": "_compiled_loop", "timing": "_stepper_line"}[phase]
+    monkeypatch.setattr(simulation, function, fail)
+    with pytest.raises(MemoryError, match=f"while {phase}"):
+        run(case)
+    assert (folder / FILE_NAME).read_bytes() == before
+    assert [p.name for p in folder.iterdir()] == [FILE_NAME]
+
+
+def test_failure_at_the_first_snapshot_keeps_existing_output(case, monkeypatch):
+    folder = run(case)
+    before = (folder / FILE_NAME).read_bytes()
+
+    def append(*args):
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    full = crunja.io.hdf5.HDF5._replace(append=append)
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", full)
+    with pytest.raises(SettingsError, match=r"^io\.directory: .*No space left"):
+        run(case)
+    assert (folder / FILE_NAME).read_bytes() == before
+    assert [p.name for p in folder.iterdir()] == [FILE_NAME]
+
+
+def test_existing_output_is_refused_before_compiling(case, caplog):
+    case["io"]["overwrite"] = False
+    run(case)
+    messages = messages_before_the_error(caplog, case, FileExistsError, "overwrite")
+    assert not any("compiled" in m for m in messages)
+
+
+def test_unknown_field_is_refused_before_compiling(case, caplog):
+    case["io"]["fields"] = ["pressure", "density"]
+    messages = messages_before_the_error(
+        caplog, case, SettingsError, r"^io\.fields: .*'density'.*pressure, velocity_1"
+    )
+    assert not any("compiled" in m for m in messages)
+    assert not Path(case["io"]["directory"]).exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write everywhere")
+@pytest.mark.parametrize("overwrite", [False, True])
+@pytest.mark.parametrize("mode", [0o000, 0o500], ids=["no access", "read only"])
+def test_folder_without_permission_is_refused_before_compiling(
+    case, caplog, mode, overwrite
+):
+    case["io"]["overwrite"] = overwrite
+    folder = Path(case["io"]["directory"])
+    folder.mkdir()
+    folder.chmod(mode)
+    try:
+        messages = messages_before_the_error(
+            caplog, case, SettingsError, r"^io\.directory: .*Permission denied$"
+        )
+    finally:
+        folder.chmod(0o700)
+    assert not any("compiled" in m for m in messages)
+
+
+def test_home_folder_in_the_output_folder(case, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    case["io"]["directory"] = "~/results"
+    folder = run(case)
+    assert folder == tmp_path / "home" / "results"
+    data = crunja.read(folder)
+    assert data.settings["io"]["directory"] == "~/results"  # stored as written
+    assert not (tmp_path / "~").exists()
+
+
+@pytest.mark.parametrize("path", ["file", "file/out"])
+def test_output_folder_that_cannot_be_made(case, tmp_path, path):
+    (tmp_path / "file").write_text("no folder")
+    case["io"]["directory"] = str(tmp_path / path)
+    with pytest.raises(SettingsError, match=r"^io\.directory: .*file"):
+        run(case)
+    assert (tmp_path / "file").read_text() == "no folder"
+
+
+def test_output_that_cannot_be_started(case, monkeypatch):
+    def create(*args):
+        raise PermissionError(13, "Permission denied")
+
+    full = crunja.io.hdf5.HDF5._replace(create=create)
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", full)
+    with pytest.raises(SettingsError, match=r"^io\.directory: .*Permission denied"):
+        run(case)
+
+
+def test_initial_state_is_released_during_the_run(case, monkeypatch):
+    # A run holds one state between two stretches of steps, not also the first one.
+    case["geometry"]["n"] = [16, 17, 18]  # a shape no other test uses
+    held = []
+    check = simulation._not_finite
+
+    def count(state):
+        held.append(sum(a.shape == (16, 17, 18) for a in jax.live_arrays()))
+        return check(state)
+
+    monkeypatch.setattr(simulation, "_not_finite", count)
+    run(case)
+    assert len(held) == 4  # the initial state and three stretches
+    assert held[1:] == [4, 4, 4]

@@ -62,18 +62,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crunja.read` reads the output of a run folder back, only the requested fields and
   snapshots.
 - Run: `crunja.run` runs a case from a settings file, a mapping or loaded settings and
-  writes the initial state, the state after every `snapshot_every` steps and the last one
-  to the run folder. The output of an earlier run is replaced, or kept with an error if
-  `overwrite = false`; an error before the first step never costs an earlier result. The
-  run stops when a field has a value that is NaN or infinite, and keeps the snapshots up
-  to then. This check and the progress messages come every `progress_every` steps (100 if
-  it is not set), independent of the snapshots.
+  writes the initial state, the state after every `snapshot_every` steps and the last
+  one to the run folder, `io.directory`, where a `~` at the start is the home folder.
+  The output of an earlier run is replaced, or kept with an error if
+  `overwrite = false`; it is replaced only once the time loop is compiled and the new
+  file holds the initial state, so an error before the first step never costs an earlier
+  result. If a second run replaces the output of a run that is still going, the first
+  run stops with an error and leaves the new output as it is. The run stops when a field
+  has a value that is NaN or infinite, and keeps the snapshots up to then. This check
+  and the progress messages come every `progress_every` steps (100 if it is not set),
+  independent of the snapshots.
 - Complete settings: the settings stored with a run hold every option its blocks used,
   also the defaults, so the run can be repeated from its output even if a default
   changes later. A block passed directly appears under its Python name and has to be
   passed again. An option that the block named in the settings does not ask for is an
   error, also for the equations and for blocks of users; next to a block passed directly
-  it gives a warning.
+  it gives a warning. An option that a block reads with `options[key]` and that is
+  missing gives an error that names the section and the option.
 - Command: `crunja run settings.toml`, or `python -m crunja run settings.toml`, starts a
   run from the terminal and shows a banner, the device, the CFL number, the progress and
   the output folder. Without a file name it takes `settings.toml` in the current folder.

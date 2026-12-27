@@ -374,3 +374,36 @@ def test_settings_file_name_the_output_cannot_show(settings, monkeypatch):
     assert main(["run", "m\u00fcller_\u6ce2.toml"]) == 0
     sys.stdout.flush()
     assert "m\\xfcller_\\u6ce2.toml" in raw.getvalue().decode("ascii")
+
+
+def test_output_folder_that_cannot_be_made_gives_one_line(settings, capsys):
+    Path("file").write_text("no folder")
+    settings('"out"', '"file/out"')
+    assert main(["run", "settings.toml"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: io.directory: ") and err.count("\n") == 1
+
+
+def test_missing_option_gives_one_line(settings, monkeypatch, capsys):
+    def block(grid, equations, params, options):
+        options["radius"]
+
+    use(monkeypatch, settings, block)
+    assert main(["run", "settings.toml"]) == 2
+    err = capsys.readouterr().err
+    assert err == "error: initial_condition.radius: required key is missing\n"
+
+
+def test_replaced_output_gives_one_line_and_exit_code_1(settings, monkeypatch, capsys):
+    from crunja.io import hdf5
+
+    def append(run_dir, state, t, n):
+        hdf5.append(run_dir, state, t, n)
+        if n == 2:
+            (Path(run_dir) / hdf5.FILE_NAME).unlink()
+
+    fmt = hdf5.HDF5._replace(append=append)
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", fmt)
+    assert main(["run", "settings.toml"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: ") and "removed" in err and err.count("\n") == 1

@@ -855,3 +855,70 @@ def test_barrier_changes_results_and_gradients_only_by_rounding(
         )
     assert float(gradient) != 0
     assert float(gradient) == pytest.approx(float(expected_gradient), rel=1e3 * eps)
+
+
+def test_block_that_is_no_equation_set(minimal_settings, monkeypatch):
+    monkeypatch.setitem(registry._REGISTRY["equations"], "plain", lambda: None)
+    s = case(minimal_settings)
+    with pytest.raises(TypeError, match="'equations'.*EquationSet.*function"):
+        build(s, equations=lambda: None)
+    s["equations"]["name"] = "plain"
+    with pytest.raises(
+        SettingsError, match=r"^equations\.name: .*'plain'.*EquationSet.*function"
+    ):
+        build(s)
+
+
+@pytest.mark.requires_x64
+@pytest.mark.parametrize("n", [(8, 9, 10), (9, 8, 1)])
+@pytest.mark.parametrize("wrt", ["state", "rho0", "c0 as a field"])
+def test_gradient_through_advance_against_finite_differences(minimal_settings, n, wrt):
+    # Gradients with respect to the state are what checkpointing and an adjoint run
+    # need; a parameter may also differ from point to point.
+    s = case(
+        minimal_settings,
+        n=n,
+        precision="double",
+        filter_="explicit_central_o6",
+        every=(1, 2, 1),
+    )
+    sim = build(s, initial_condition=noise_block(1))
+    z0 = MATERIAL.rho0 * C0
+    rng = np.random.default_rng(2)
+
+    def energy(state, params):
+        after = advance(sim.step, state, params, 1, 4)
+        u2 = sum(jnp.sum(after[f"velocity_{i}"] ** 2) for i in (1, 2, 3))
+        return jnp.sum(after["pressure"] ** 2) + z0**2 * u2
+
+    if wrt == "state":
+        x = sim.initial_state
+        direction = {k: jnp.asarray(rng.standard_normal(n)) for k in NAMES}
+        h = 1e-3
+
+        def function(x):
+            return energy(x, sim.params)
+
+    else:
+        key = wrt.split()[0]
+        shape = n if wrt.endswith("field") else ()
+        x = jnp.broadcast_to(sim.params[key], shape)
+        direction = x * jnp.asarray(1 + 0.1 * rng.standard_normal(shape))
+        h = 1e-5
+
+        def function(x):
+            return energy(sim.initial_state, {**sim.params, key: x})
+
+    def moved(scale):
+        return function(jax.tree.map(lambda a, d: a + scale * d, x, direction))
+
+    gradient = jax.grad(function)(x)
+    along_direction = sum(
+        float(jnp.sum(g * d))
+        for g, d in zip(
+            jax.tree.leaves(gradient), jax.tree.leaves(direction), strict=True
+        )
+    )
+    expected = float((moved(h) - moved(-h)) / (2 * h))
+    assert expected != 0
+    assert along_direction == pytest.approx(expected, rel=1e-6)
