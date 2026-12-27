@@ -297,7 +297,7 @@ def _not_finite(state: State) -> str:
     return ", ".join(name for name in state if not finite[name])
 
 
-def _blocks(steps: int, io: IOSettings) -> Iterator[tuple[int, bool]]:
+def _stretches(steps: int, io: IOSettings) -> Iterator[tuple[int, bool]]:
     """Yield the stretches of a run: their steps, and whether a snapshot follows.
 
     A stretch is a number of steps computed by one call of a compiled loop; stretches of
@@ -336,8 +336,8 @@ def _step_line(
     done: int,
     steps: int,
     dt: float,
-    block_steps: int,
-    block_seconds: float,
+    stretch_steps: int,
+    stretch_seconds: float,
     elapsed: float,
 ) -> str:
     """Return the progress line after a stretch of steps.
@@ -346,7 +346,7 @@ def _step_line(
     still to come take as long as those done, with their output: ``elapsed`` is the
     time since the first step.
     """
-    per_step = block_seconds / block_steps
+    per_step = stretch_seconds / stretch_steps
     line = f"step {done} of {steps}, t = {done * dt:.6g} s, {per_step:.3g} s / step"
     if done < steps:
         line += f", {_duration(elapsed / done * (steps - done))} left"
@@ -452,7 +452,7 @@ def run(
     first = jnp.asarray(1, jnp.int32)
     loops = {
         n: _compiled_loop(sim.step, n).lower(state, sim.params, first).compile()
-        for n in sorted({n for n, _ in _blocks(steps, io)})
+        for n in sorted({n for n, _ in _stretches(steps, io)})
     }
     # The time stepper alone, as one loop over the first steps: compared with the time
     # per step, it shows roughly what the filter and the check of the fields add.
@@ -482,15 +482,15 @@ def run(
         # --- main loop: the time steps, one call of a compiled loop per stretch ---
         done = last_snapshot = 0
         start = time.perf_counter()
-        for n_steps, snapshot in _blocks(steps, io):
+        for n_steps, snapshot in _stretches(steps, io):
             # One stretch: n_steps time steps from step done + 1, by the loop of that
             # length compiled above.
-            block_start = time.perf_counter()
+            stretch_start = time.perf_counter()
             state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
             # Check the fields; this waits for the device, so the measured time is
             # complete.
             names = _not_finite(state)
-            block_seconds = time.perf_counter() - block_start
+            stretch_seconds = time.perf_counter() - stretch_start
             if names:
                 # Stop the run; the snapshots written so far are kept.
                 key = "time.dt" if sim.settings.time.cfl is None else "time.cfl"
@@ -511,7 +511,7 @@ def run(
             elapsed = time.perf_counter() - start
             logger.info(
                 "%s",
-                _step_line(done, steps, sim.dt, n_steps, block_seconds, elapsed),
+                _step_line(done, steps, sim.dt, n_steps, stretch_seconds, elapsed),
             )
         # --- end of the main loop ---
         logger.info("%s", _total_line(steps, time.perf_counter() - start))

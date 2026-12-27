@@ -459,7 +459,7 @@ def test_run_compiles_every_loop_before_the_first_step(case):
 
 
 @pytest.mark.parametrize(
-    ("steps", "snapshot_every", "progress_every", "blocks"),
+    ("steps", "snapshot_every", "progress_every", "stretches"),
     [
         (10, 4, 100, [(4, True), (4, True), (2, True)]),
         (10, 4, 3, [(3, False), (1, True), (3, False), (1, True), (2, True)]),
@@ -467,11 +467,11 @@ def test_run_compiles_every_loop_before_the_first_step(case):
         (7, 7, 7, [(7, True)]),
     ],
 )
-def test_blocks_end_at_progress_messages_and_snapshots(
-    steps, snapshot_every, progress_every, blocks
+def test_stretches_end_at_progress_messages_and_snapshots(
+    steps, snapshot_every, progress_every, stretches
 ):
     io = SimpleNamespace(snapshot_every=snapshot_every, progress_every=progress_every)
-    assert list(simulation._blocks(steps, io)) == blocks
+    assert list(simulation._stretches(steps, io)) == stretches
 
 
 def test_stepper_is_timed_without_the_filter(case):
