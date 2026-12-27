@@ -19,7 +19,7 @@ Options of the ``[initial_condition]`` section:
 
 - ``center``: three coordinates in m, default the middle of the box; along an active
   axis inside the box ``[x_min, x_max]``;
-- ``amplitude``: in Pa, > 0, default 10;
+- ``amplitude``: in Pa, default 10; a negative one gives a pulse of low pressure;
 - ``gauss_width``: the width in grid spacings, > 0, default 10; a width well below
   one spacing gives a pulse the grid cannot resolve, without a warning.
 
@@ -119,9 +119,12 @@ def gauss_pulse(
         raise SettingsError(
             f"geometry.n: {grid.n} has no axis with more than one point"
         )
-    amplitude = positive_number(
-        options.get("amplitude", 10.0), "initial_condition.amplitude"
-    )
+    value = options.get("amplitude", 10.0)
+    amplitude = as_float(value)
+    if amplitude is None:
+        raise SettingsError(
+            f"initial_condition.amplitude: must be a finite number, not {value!r}"
+        )
     gauss_width = positive_number(
         options.get("gauss_width", 10.0), "initial_condition.gauss_width"
     )
@@ -157,7 +160,8 @@ def gauss_pulse(
         pressure = pressure * np.exp(-((d / sigma) ** 2)).reshape(shape)
     pressure = np.broadcast_to(pressure, grid.n)
     # The peak is the amplitude: it must be representable in the grid's type.
-    if not np.isfinite(pressure).all() or amplitude > float(np.finfo(grid.dtype).max):
+    largest = float(np.finfo(grid.dtype).max)
+    if not np.isfinite(pressure).all() or abs(amplitude) > largest:
         raise SettingsError(
             f"initial_condition.amplitude: {amplitude!r} with gauss_width "
             f"{gauss_width!r} gives values that are not finite in {grid.dtype}"
