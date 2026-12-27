@@ -314,6 +314,27 @@ def test_invalid_stability_data_is_refused(minimal_settings, limit):
         build(case(minimal_settings), time=stepper)
 
 
+def test_stability_data_may_be_a_numpy_number_but_no_bool(minimal_settings, caplog):
+    def stepper(rhs, state, params, t, dt):
+        return rk4_step(rhs, state, params, t, dt)
+
+    def stable_up_to(limit):
+        """Return the numbers logged about the stability, with all their digits."""
+        stepper.imaginary_stability_limit = limit
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="crunja"):
+            build(case(minimal_settings), time=stepper)
+        (record,) = (r for r in caplog.records if "stable up to" in r.msg)
+        return [float(number) for number in record.args]
+
+    # Converted first: the limit is computed in double precision in both cases.
+    limit = np.float32(2.8)
+    assert stable_up_to(limit) == stable_up_to(float(limit))
+    stepper.imaginary_stability_limit = True
+    with pytest.raises(ValueError, match="imaginary_stability_limit"):
+        build(case(minimal_settings), time=stepper)
+
+
 def test_initial_condition_with_wrong_fields_is_refused(minimal_settings):
     def block(grid, equations, params, options):
         state = zeros_state(grid, equations.fields)

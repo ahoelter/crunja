@@ -8,6 +8,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from crunja import registry
+from crunja._checks import as_integer
 from crunja.geometry import Grid
 from crunja.settings import Settings, SettingsError
 from crunja.state import FieldSpec, State
@@ -125,6 +126,22 @@ def stored_field_names(settings: Settings, fields: Sequence[FieldSpec]) -> list[
             f"equations have {', '.join(names)}"
         )
     return list(settings.io.fields)
+
+
+def snapshot_number(value: object, n: int) -> int:
+    """Return ``value`` as a snapshot number from 0 to ``n - 1``.
+
+    A negative value counts from the last of the ``n`` snapshots. It is a TypeError if
+    ``value`` is no integer and an IndexError if there is no such snapshot.
+    """
+    number = as_integer(value)
+    if number is None:
+        raise TypeError(f"a snapshot number must be an integer, not {value!r}")
+    if n == 0:
+        raise IndexError("the run has no snapshot yet")
+    if not -n <= number < n:
+        raise IndexError(f"snapshot {number} does not exist; the run has {n} snapshots")
+    return number % n
 
 
 def read(

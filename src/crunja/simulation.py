@@ -9,7 +9,6 @@ comes from :func:`build`, see :mod:`crunja.assembly`.
 import contextlib
 import functools
 import logging
-import operator
 import os
 import tempfile
 import time
@@ -22,6 +21,7 @@ import jax.numpy as jnp
 from jax import lax
 
 from crunja import registry
+from crunja._checks import as_integer
 from crunja.assembly import Simulation, Step, build
 from crunja.io import OutputFormat, stored_field_names
 from crunja.settings import IOSettings, Settings, SettingsError
@@ -129,21 +129,16 @@ def advance(
     with respect to the parameters or the state; the memory this needs grows in
     proportion to ``n_steps``.
     """
-    try:
-        if isinstance(n_steps, bool) or isinstance(first_step, bool):
-            raise TypeError
-        n_steps, first_step = operator.index(n_steps), operator.index(first_step)
-    except TypeError:
+    first, count = as_integer(first_step), as_integer(n_steps)
+    if first is None or count is None:
         raise ValueError(
             "first_step and n_steps must be integers, "
             f"not {first_step!r} and {n_steps!r}"
-        ) from None
-    if n_steps < 0:
+        )
+    if count < 0:
         raise ValueError(f"n_steps must be >= 0, not {n_steps!r}")
     # A fixed integer type, so that every first_step uses the same compiled loop.
-    return _compiled_loop(step, n_steps)(
-        state, params, jnp.asarray(first_step, jnp.int32)
-    )
+    return _compiled_loop(step, count)(state, params, jnp.asarray(first, jnp.int32))
 
 
 # --- run ------------------------------------------------------------------------------

@@ -15,8 +15,10 @@ from typing import Any, Literal
 
 from crunja.cli.base import error
 from crunja.io import read
+from crunja.io.base import snapshot_number
 from crunja.plot import plot_slice, use_latex
 from crunja.plot.base import _pyplot
+from crunja.settings import AXES
 
 __all__ = ["add_command"]
 
@@ -38,7 +40,7 @@ def add_command(commands: "argparse._SubParsersAction[Any]") -> None:
     )
     parser.add_argument(
         "--normal",
-        choices=["x1", "x2", "x3"],
+        choices=AXES,
         default="x3",
         help="direction across the plane; default: %(default)s",
     )
@@ -86,10 +88,8 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
     if arguments.cmap not in matplotlib.colormaps:
         error(f"no colour map named {arguments.cmap!r}")
         return 2
-    snapshot = arguments.snapshot
     try:
-        # The number of the snapshot, from 0, for the name of the picture; one that
-        # does not exist is passed on as given, for the error of plot_slice.
+        # The number of the snapshot, from 0, for the name of the picture.
         try:
             n = len(read(arguments.results, fields=[]).time)
         except OSError as err:
@@ -97,8 +97,7 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
                 raise
             error(f"cannot read the results in {arguments.results!r}: {err}")
             return 2
-        if -n <= snapshot < 0:
-            snapshot += n
+        snapshot = snapshot_number(arguments.snapshot, n)
         name = output or f"{arguments.field}_{snapshot}.png"
         with _latex(arguments, matplotlib):
             # A figure of its own, not one of pyplot: no window system is needed,

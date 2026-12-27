@@ -8,33 +8,19 @@ it will hold the points of the neighbouring device. The stencil code is the same
 both cases.
 """
 
-import operator
 from collections.abc import Callable
 
 import jax
-import numpy as np
 
+from crunja._checks import as_integer
 from crunja.geometry import Grid
 from crunja.settings import AXES, SettingsError
 
-__all__ = ["FillEdge", "as_index", "check_axis", "check_width"]
+__all__ = ["FillEdge", "check_axis", "check_width"]
 
 type FillEdge = Callable[[jax.Array, int, int], jax.Array]
 """Edge-layer filler ``(f, axis, width)`` -> ``f`` extended by ``width`` points on
 both sides along ``axis``; made from a grid by a ``parallelism`` block."""
-
-
-def as_index(value: object) -> int | None:
-    """Return ``value`` as a Python integer, or None if it is no integer.
-
-    NumPy integers count; ``bool`` and values that JAX knows only during the run do not.
-    """
-    if isinstance(value, bool | np.bool_):
-        return None
-    try:
-        return operator.index(value)  # type: ignore[arg-type]
-    except TypeError:
-        return None
 
 
 def check_axis(grid: Grid, f: jax.Array, axis: object) -> int:
@@ -63,7 +49,7 @@ def check_axis(grid: Grid, f: jax.Array, axis: object) -> int:
         If ``axis`` is not 0, 1 or 2, or ``f`` does not have three axes with
         ``grid.n[axis]`` points along ``axis``.
     """
-    a = as_index(axis)
+    a = as_integer(axis)
     if a not in (0, 1, 2):
         raise ValueError(f"axis must be 0, 1 or 2, not {axis!r}")
     n = grid.n[a]
@@ -105,7 +91,7 @@ def check_width(grid: Grid, width: int) -> None:
     This is the condition on the whole grid. A ``parallelism`` block that splits
     the grid across devices adds its own check on the parts when it is built.
     """
-    w = as_index(width)
+    w = as_integer(width)
     if w is None or w < 0:
         raise ValueError(f"the edge-layer width must be an integer >= 0, not {width!r}")
     for name, n, active in zip(AXES, grid.n, grid.active, strict=True):

@@ -8,8 +8,9 @@ import jax
 import jax.numpy as jnp
 from jax import lax
 
+from crunja._checks import as_integer
 from crunja.geometry import Grid
-from crunja.parallelism.edge_layer import FillEdge, as_index
+from crunja.parallelism.edge_layer import FillEdge
 from crunja.registry import register
 
 __all__ = ["make_fill_edge"]
@@ -48,11 +49,11 @@ def make_fill_edge(grid: Grid) -> FillEdge:
     """
 
     def fill_edge(f: jax.Array, axis: int, width: int) -> jax.Array:
-        a = as_index(axis)
+        a = as_integer(axis)
         if a not in (0, 1, 2):
             raise ValueError(f"axis must be 0, 1 or 2, not {axis!r}")
         n = grid.n[a]
-        w = as_index(width)
+        w = as_integer(width)
         if w is None or not 0 <= w <= n:
             raise ValueError(
                 f"the edge-layer width along axis {a} must be an integer "

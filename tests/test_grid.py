@@ -132,6 +132,11 @@ def test_grid_refuses_invalid_entries(n, x_min, x_max, match):
         Grid(n, x_min, x_max, np.dtype(np.float32))
 
 
+def test_grid_refuses_a_number_beyond_the_range_of_a_float():
+    with pytest.raises(ValueError, match="grid x_max"):
+        Grid((16, 8, 4), (0, 0, 0), (1, 10**400, 1), np.dtype(np.float32))
+
+
 def test_grid_error_names_the_direction():
     with pytest.raises(ValueError, match=r"greater than x_min in x2: 0\.0 <= 0\.0$"):
         Grid((16, 8, 4), (0, 0, 0), (1, 0, 1), np.dtype(np.float32))

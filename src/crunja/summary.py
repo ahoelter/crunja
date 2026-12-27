@@ -11,23 +11,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from crunja.assembly import Simulation
-from crunja.settings import AXES
+from crunja.settings import AXES, SECTIONS
 
 __all__ = ["describe"]
-
-# The order of the lines; sections not named here follow at the end.
-_ORDER = (
-    "case",
-    "equations",
-    "material",
-    "geometry",
-    "discretisation",
-    "parallelism",
-    "filter",
-    "time",
-    "initial_condition",
-    "io",
-)
 
 # A list with more values is cut to its first ones; the output file holds them all.
 _LONGEST_LIST = 10
@@ -154,9 +140,10 @@ def describe(sim: Simulation) -> str:
         than ten values is cut to its first ones.
     """
     stored = sim.settings.resolved
-    later = [section for section in stored if section not in _ORDER]
+    # Sections not named in SECTIONS follow at the end.
+    later = [section for section in stored if section not in SECTIONS]
     lines = []
-    for section in (*_ORDER, *later):
+    for section in (*SECTIONS, *later):
         if section in stored:
             lines.append(_line(sim, section, stored[section]))
         elif section == "filter":

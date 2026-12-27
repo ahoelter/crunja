@@ -11,10 +11,10 @@ advances the state by one step::
 
 :mod:`crunja.simulation` compiles a loop over this step and runs it.
 
-JAX does not run ``step`` line by line in every time step. To compile a loop it calls
-``step`` with placeholders in place of the arrays (this is called tracing), records the
-operations and compiles them. Checks and Python loops inside a step therefore run only
-while the loop is compiled and cost nothing during the run.
+JAX does not run ``step`` line by line in every time step. When that loop is compiled,
+JAX calls ``step`` with placeholders in place of the arrays (this is called tracing),
+records the operations and compiles them. Checks and Python loops inside a step
+therefore run only while the loop is compiled and cost nothing during the run.
 
 As in CRUNA's ``main/computation_direct.f90``, a step is one call of the time stepper
 followed by the filter in direction ``x1``, ``x2``, ``x3``, each in the steps its
@@ -49,6 +49,7 @@ import jax.numpy as jnp
 from jax import lax
 
 from crunja import registry
+from crunja._checks import as_float
 from crunja.case import load_case
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
@@ -243,6 +244,19 @@ def _checked_state(state: Any, equations: EquationSet, grid: Grid) -> State:
     return {name: jnp.asarray(state[name]) for name in names}
 
 
+def _stated_number(block: Any, name: str, kind: str) -> float | None:
+    """Return a number that a block states about its scheme, None if it does not."""
+    stated = getattr(block, name, None)
+    if stated is None:
+        return None
+    number = as_float(stated)
+    if number is None or number <= 0:
+        raise ValueError(
+            f"the {name} of the {kind} must be a finite number > 0, not {stated!r}"
+        )
+    return number
+
+
 def _time_step(
     settings: Settings, grid: Grid, s_max: float, diff_block: Any, time_block: Any
 ) -> tuple[float, float]:
@@ -258,16 +272,8 @@ def _time_step(
     )  # dt = cfl · min(dx) / s_max
     cfl = s_max * dt / dx_min
 
-    sigma = getattr(time_block, "imaginary_stability_limit", None)
-    kappa = getattr(diff_block, "max_modified_wavenumber", None)
-    for name, number in (
-        ("imaginary_stability_limit of the time stepper", sigma),
-        ("max_modified_wavenumber of the derivative", kappa),
-    ):
-        if number is not None and not (
-            isinstance(number, int | float) and math.isfinite(number) and number > 0
-        ):
-            raise ValueError(f"the {name} must be a finite number > 0, not {number!r}")
+    sigma = _stated_number(time_block, "imaginary_stability_limit", "time stepper")
+    kappa = _stated_number(diff_block, "max_modified_wavenumber", "derivative")
     if sigma is None or kappa is None:
         missing = " and ".join(
             text

@@ -31,61 +31,31 @@ References
    https://doi.org/10.1250/ast.28.295. Eq. (27).
 """
 
-import math
-import numbers
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 import jax.numpy as jnp
 import numpy as np
 
+from crunja._checks import as_float, triple
 from crunja.equations import EquationSet
 from crunja.geometry import Grid
 from crunja.registry import register
-from crunja.settings import AXES, SettingsError
+from crunja.settings import AXES, SettingsError, positive_number
 from crunja.state import Params, State, zeros_state
 
 __all__ = ["gauss_pulse"]
 
 
-def _number(value: object) -> float | None:
-    """Return ``value`` as a finite float, or None (bools and overflow included)."""
-    if isinstance(value, bool | np.bool_) or not isinstance(value, numbers.Real):
-        return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _positive(options: Mapping[str, Any], key: str, default: float) -> float:
-    value = options.get(key, default)
-    number = _number(value)
-    if number is None or number <= 0:
-        raise SettingsError(
-            f"initial_condition.{key}: must be a finite number > 0, not {value!r}"
-        )
-    return number
-
-
 def _center(options: Mapping[str, Any], grid: Grid) -> tuple[float, float, float]:
     middle = tuple((a + b) / 2 for a, b in zip(grid.x_min, grid.x_max, strict=True))
     value = options.get("center", middle)
-    if isinstance(value, np.ndarray):
-        value = value.tolist() if value.ndim == 1 else value
-    entries = (
-        [_number(c) for c in value]
-        if isinstance(value, Sequence)
-        and not isinstance(value, str | bytes | bytearray)
-        else []
-    )
-    if len(entries) != 3 or any(c is None for c in entries):
+    center = triple(value, as_float)
+    if center is None:
         raise SettingsError(
             f"initial_condition.center: must be three numbers, not {value!r}"
         )
-    center = (float(entries[0]), float(entries[1]), float(entries[2]))  # type: ignore[arg-type]
     for name, c, a, b, active in zip(
         AXES, center, grid.x_min, grid.x_max, grid.active, strict=True
     ):
@@ -149,8 +119,12 @@ def gauss_pulse(
         raise SettingsError(
             f"geometry.n: {grid.n} has no axis with more than one point"
         )
-    amplitude = _positive(options, "amplitude", 10.0)
-    gauss_width = _positive(options, "gauss_width", 10.0)
+    amplitude = positive_number(
+        options.get("amplitude", 10.0), "initial_condition.amplitude"
+    )
+    gauss_width = positive_number(
+        options.get("gauss_width", 10.0), "initial_condition.gauss_width"
+    )
     center = _center(options, grid)
 
     # sigma = gauss_width · largest spacing of the active axes.

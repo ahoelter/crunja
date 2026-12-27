@@ -101,6 +101,14 @@ def test_coefficients_refuse_invalid_arguments(order, alpha):
         filter_coefficients(order, alpha)
 
 
+def test_coefficients_take_a_numpy_number():
+    # Computed in double precision; 0.3 is not a number single precision holds exactly.
+    alpha = np.float32(0.3)
+    found = filter_coefficients(6, alpha)
+    assert [type(a) for a in found] == [float] * 4
+    assert found == filter_coefficients(6, float(alpha))
+
+
 @pytest.mark.parametrize("alpha", [False, True])
 def test_coefficients_refuse_bool_alpha(alpha):
     with pytest.raises(ValueError, match="alpha must be a number"):
