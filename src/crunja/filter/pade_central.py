@@ -31,13 +31,13 @@ References
    https://doi.org/10.2514/2.872. Eq. (4) and Table 1.
 """
 
-import math
 from collections.abc import Callable, Mapping
 from typing import Any
 
 import jax
 from jax import lax
 
+from crunja._checks import as_float
 from crunja.filter.base import Filter
 from crunja.geometry import Grid
 from crunja.parallelism import FillEdge, check_axis, check_width
@@ -84,10 +84,6 @@ _COEFFICIENTS: dict[int, Callable[[float], tuple[float, ...]]] = {
 }
 
 
-def _is_real(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
-
-
 def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
     """Return the coefficients of the Gaitonde-Visbal filter at interior points.
 
@@ -115,15 +111,16 @@ def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
         not isinstance(order, int) or order not in _COEFFICIENTS
     ):  # refuses 6.0, equal to 6
         raise ValueError(f"order must be 2, 4, 6, 8 or 10, not {order!r}")
-    if not _is_real(alpha) or not -0.5 < alpha <= 0.5:  # False for NaN
+    number = as_float(alpha)
+    if number is None or not -0.5 < number <= 0.5:
         raise ValueError(f"alpha must be a number in (-0.5, 0.5], not {alpha!r}")
-    return _COEFFICIENTS[order](float(alpha))
+    return _COEFFICIENTS[order](number)
 
 
 def _check_options(options: Mapping[str, Any]) -> None:
     """Check the options of an explicit filter block: ``alpha`` absent or 0."""
     alpha = options.get("alpha", 0.0)
-    if not _is_real(alpha) or (isinstance(alpha, float) and not math.isfinite(alpha)):
+    if as_float(alpha) is None:
         raise SettingsError(f"filter.alpha: must be a number, not {alpha!r}")
     if alpha != 0:
         raise SettingsError(

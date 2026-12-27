@@ -7,7 +7,6 @@ CRUNA (``geometry/grid_transform.f90``). The directions are ``x1``, ``x2`` and
 ``x3``, the array axes 0, 1 and 2.
 """
 
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -16,6 +15,7 @@ import jax.numpy as jnp
 import numpy as np
 from numpy.typing import DTypeLike
 
+from crunja._checks import as_float, as_integer, triple
 from crunja.settings import AXES, Geometry
 
 __all__ = ["Grid", "coordinates", "make_grid"]
@@ -107,37 +107,20 @@ def _float_type(dtype: DTypeLike) -> np.dtype[Any]:
     return result
 
 
-def _is_number(value: Any) -> bool:
-    return not isinstance(value, bool | np.bool_) and isinstance(
-        value, int | float | np.integer | np.floating
-    )
-
-
-def _items(value: Any) -> tuple[Any, ...]:
-    try:
-        return tuple(value)
-    except TypeError:
-        return ()
-
-
 def _int_triple(value: Any, name: str) -> tuple[int, int, int]:
     """Return ``value`` as three Python integers >= 1."""
-    items = _items(value)
-    if len(items) != 3 or not all(
-        isinstance(v, int | np.integer) and _is_number(v) and v >= 1 for v in items
-    ):
+    numbers = triple(value, as_integer)
+    if numbers is None or min(numbers) < 1:
         raise ValueError(f"grid {name} must be three integers >= 1, not {value!r}")
-    return (int(items[0]), int(items[1]), int(items[2]))
+    return numbers
 
 
 def _float_triple(value: Any, name: str) -> tuple[float, float, float]:
     """Return ``value`` as three finite Python floats."""
-    items = _items(value)
-    if len(items) != 3 or not all(
-        _is_number(v) and math.isfinite(float(v)) for v in items
-    ):
+    numbers = triple(value, as_float)
+    if numbers is None:
         raise ValueError(f"grid {name} must be three finite numbers, not {value!r}")
-    return (float(items[0]), float(items[1]), float(items[2]))
+    return numbers
 
 
 def make_grid(geometry: Geometry, dtype: DTypeLike) -> Grid:

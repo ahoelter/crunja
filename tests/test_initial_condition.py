@@ -165,10 +165,8 @@ def test_no_warning_when_the_pulse_fits():
         ({"gauss_width": 0}, r"^initial_condition\.gauss_width: "),
         ({"gauss_width": -1.0}, r"^initial_condition\.gauss_width: "),
         ({"gauss_width": True}, r"^initial_condition\.gauss_width: "),
-        ({"amplitude": 0.0}, r"^initial_condition\.amplitude: "),
         ({"amplitude": float("inf")}, r"^initial_condition\.amplitude: "),
         ({"amplitude": "10"}, r"^initial_condition\.amplitude: "),
-        ({"amplitude": -1.0}, r"^initial_condition\.amplitude: "),
         ({"amplitude": 10**400}, r"^initial_condition\.amplitude: "),
         ({"gauss_width": float("nan")}, r"^initial_condition\.gauss_width: "),
         ({"gauss_width": float("inf")}, r"^initial_condition\.gauss_width: "),
@@ -183,6 +181,25 @@ def test_no_warning_when_the_pulse_fits():
 def test_errors(options, match):
     with pytest.raises(SettingsError, match=match):
         quiet(grid_of((32, 32, 32)), options=options)
+
+
+def test_negative_amplitude_gives_the_mirrored_pulse():
+    grid = grid_of((32, 32, 32))
+    pulse = np.asarray(quiet(grid, options={"amplitude": 3.0})["pressure"])
+    mirrored = np.asarray(quiet(grid, options={"amplitude": -3.0})["pressure"])
+    assert mirrored.min() == -3.0
+    np.testing.assert_array_equal(mirrored, -pulse)
+
+
+def test_amplitude_zero_gives_a_field_at_rest():
+    state = quiet(grid_of((32, 32, 32)), options={"amplitude": 0})
+    assert not np.any(state["pressure"])
+
+
+@pytest.mark.parametrize("amplitude", [1e39, -1e39])
+def test_amplitude_beyond_the_range_of_single_precision(amplitude):
+    with pytest.raises(SettingsError, match=r"^initial_condition\.amplitude.*float32"):
+        quiet(grid_of((32, 32, 32), np.float32), options={"amplitude": amplitude})
 
 
 def test_needs_a_pressure_field():

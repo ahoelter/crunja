@@ -35,14 +35,19 @@ import operator
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 import h5py
 import numpy as np
 
 import crunja
 from crunja.geometry import Grid, coordinates
-from crunja.io.base import OutputFormat, RunData, Snapshots, stored_field_names
+from crunja.io.base import (
+    OutputFormat,
+    RunData,
+    Snapshots,
+    snapshot_number,
+    stored_field_names,
+)
 from crunja.registry import register
 from crunja.settings import AXES, Settings
 from crunja.state import FieldSpec, State
@@ -309,21 +314,6 @@ def _names(fields: Sequence[str] | None, stored: list[str], path: Path) -> list[
     return names
 
 
-def _index(value: Any, n: int) -> int:
-    """One snapshot number, from 0, negative from the last, as a number from 0."""
-    if isinstance(value, bool | np.bool_):
-        raise TypeError(f"a snapshot number must be an integer, not {value!r}")
-    try:
-        i = operator.index(value)
-    except TypeError:
-        raise TypeError(
-            f"a snapshot number must be an integer, not {value!r}"
-        ) from None
-    if not -n <= i < n:
-        raise IndexError(f"snapshot {i} does not exist; the run has {n} snapshots")
-    return i % n
-
-
 def _indices(snapshots: Snapshots, n: int) -> np.ndarray:
     """Turn ``snapshots`` into snapshot numbers from 0, in the order asked for."""
     if snapshots is None:
@@ -336,10 +326,10 @@ def _indices(snapshots: Snapshots, n: int) -> np.ndarray:
             f"{snapshots!r}"
         )
     if isinstance(snapshots, np.ndarray) and snapshots.ndim == 0:
-        return np.array([_index(snapshots.item(), n)], dtype=np.int64)
+        return np.array([snapshot_number(snapshots.item(), n)], dtype=np.int64)
     if isinstance(snapshots, Sequence | np.ndarray):
-        return np.array([_index(i, n) for i in snapshots], dtype=np.int64)
-    return np.array([_index(snapshots, n)], dtype=np.int64)
+        return np.array([snapshot_number(i, n) for i in snapshots], dtype=np.int64)
+    return np.array([snapshot_number(snapshots, n)], dtype=np.int64)
 
 
 def _spec(name: str, dataset: h5py.Dataset) -> FieldSpec:

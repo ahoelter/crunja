@@ -8,28 +8,12 @@ the grid spacing and the end time, and put the units.
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from crunja.settings import AXES
-
-if TYPE_CHECKING:
-    from crunja.simulation import Simulation
+from crunja.assembly import Simulation
+from crunja.settings import AXES, SECTIONS
 
 __all__ = ["describe"]
-
-# The order of the lines; sections not named here follow at the end.
-_ORDER = (
-    "case",
-    "equations",
-    "material",
-    "geometry",
-    "discretisation",
-    "parallelism",
-    "filter",
-    "time",
-    "initial_condition",
-    "io",
-)
 
 # A list with more values is cut to its first ones; the output file holds them all.
 _LONGEST_LIST = 10
@@ -63,7 +47,7 @@ def _numbers(values: Sequence[float], digits: int = 6) -> str:
     return texts[0] if len(set(texts)) == 1 else "[" + ", ".join(texts) + "]"
 
 
-def _geometry(sim: "Simulation", table: dict[str, Any]) -> list[str]:
+def _geometry(sim: Simulation, table: dict[str, Any]) -> list[str]:
     grid = sim.grid
     active = [name for name, on in zip(AXES, grid.active, strict=True) if on]
     inactive = [name for name in AXES if name not in active]
@@ -96,7 +80,7 @@ def _filter_interval(every: Sequence[int]) -> str:
     return "every step" if every[0] == 1 else f"every {every[0]} steps"
 
 
-def _time(sim: "Simulation", table: dict[str, Any]) -> list[str]:
+def _time(sim: Simulation, table: dict[str, Any]) -> list[str]:
     steps = table.pop("steps")
     table.pop("dt", None)  # a run given by its CFL number stores no dt
     end = f"end at {steps * sim.dt:.6g} s"
@@ -111,7 +95,7 @@ def _io(table: dict[str, Any]) -> list[str]:
     ]
 
 
-def _line(sim: "Simulation", section: str, stored: Any) -> str:
+def _line(sim: Simulation, section: str, stored: Any) -> str:
     """Return the line of one section: its block, derived values, then the options."""
     if not isinstance(stored, Mapping):  # such as a list of tables
         return f"{section}: {_text(stored)}"
@@ -137,7 +121,7 @@ def _line(sim: "Simulation", section: str, stored: Any) -> str:
     return f"{section}: {', '.join(parts)}"
 
 
-def describe(sim: "Simulation") -> str:
+def describe(sim: Simulation) -> str:
     """Return the summary of a run as text, one line per section of its settings.
 
     Parameters
@@ -156,9 +140,10 @@ def describe(sim: "Simulation") -> str:
         than ten values is cut to its first ones.
     """
     stored = sim.settings.resolved
-    later = [section for section in stored if section not in _ORDER]
+    # Sections not named in SECTIONS follow at the end.
+    later = [section for section in stored if section not in SECTIONS]
     lines = []
-    for section in (*_ORDER, *later):
+    for section in (*SECTIONS, *later):
         if section in stored:
             lines.append(_line(sim, section, stored[section]))
         elif section == "filter":

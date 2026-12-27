@@ -1,22 +1,21 @@
 """Slice plot: a plane through a stored field."""
 
 import math
-import operator
 import os
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from crunja.io import read
+from crunja.io.base import snapshot_number
 from crunja.plot.base import _pyplot
+from crunja.settings import AXES
 from crunja.state import FieldSpec
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
 __all__ = ["plot_slice"]
-
-_AXES = ("x1", "x2", "x3")
 
 # Characters of a field name that LaTeX and matplotlib's math text would read as
 # commands, written so that both draw them as they are.
@@ -28,21 +27,6 @@ _UNIT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#"} | {" ": "\\ "})
 def _math(axis: str) -> str:
     """Return the name of a direction as a symbol, ``x1`` -> ``x_1``."""
     return f"{axis[0]}_{axis[1]}"
-
-
-def _snapshot_number(snapshot: Any, n: int) -> int:
-    """Return the snapshot number from 0; negative numbers count from the last."""
-    if isinstance(snapshot, bool | np.bool_):
-        raise TypeError(f"snapshot must be one integer, not {snapshot!r}")
-    try:
-        number = operator.index(snapshot)
-    except TypeError:
-        raise TypeError(f"snapshot must be one integer, not {snapshot!r}") from None
-    if n == 0:
-        raise IndexError("the run has no snapshot yet")
-    if not -n <= number < n:
-        raise IndexError(f"snapshot {number} does not exist; the run has {n} snapshots")
-    return number % n
 
 
 def _plane(
@@ -144,19 +128,19 @@ def plot_slice(
     ``^`` or ``~`` in a name, or letters outside ASCII.
     """
     plt = _pyplot()
-    if normal not in _AXES:
+    if normal not in AXES:
         raise ValueError(f"normal must be one of x1, x2, x3, not {normal!r}")
     if vmax is not None and not (math.isfinite(vmax) and vmax > 0):
         raise ValueError(f"vmax must be a finite number > 0, not {vmax!r}")
 
     # The times only, to find the snapshot; the field is then read for it alone.
     times = read(run_dir, fields=[]).time
-    number = _snapshot_number(snapshot, len(times))
+    number = snapshot_number(snapshot, len(times))
     data = read(run_dir, fields=[field], snapshots=[number])
     spec = data.field_specs[field]
 
-    axis = _AXES.index(normal)
-    across, up = (a for a in _AXES if a != normal)
+    axis = AXES.index(normal)
+    across, up = (a for a in AXES if a != normal)
     coordinates = {"x1": data.x1, "x2": data.x2, "x3": data.x3}
     for direction in (across, up):
         if coordinates[direction].size == 1:

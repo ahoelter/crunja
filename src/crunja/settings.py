@@ -25,6 +25,8 @@ from typing import Any, NoReturn
 import jax
 import numpy as np
 
+from crunja._checks import as_float, as_integer, triple
+
 __all__ = [
     "BlockSpec",
     "Geometry",
@@ -55,7 +57,7 @@ PRECISIONS: dict[str, np.dtype[Any]] = {
     "double": np.dtype(np.float64),
 }
 
-_SECTIONS = (
+SECTIONS = (
     "case",
     "equations",
     "material",
@@ -67,6 +69,8 @@ _SECTIONS = (
     "initial_condition",
     "io",
 )
+"""The sections of a settings file, in the order the summary of a run lists them."""
+
 _REQUIRED_SECTIONS = (
     "equations",
     "geometry",
@@ -406,61 +410,48 @@ def _string(value: Any, where: str) -> str:
     return value
 
 
-def _as_float(value: Any) -> float | None:
-    """Return ``value`` as a finite float, or None if it is not a finite number."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    try:
-        result = float(value)
-    except OverflowError:
-        return None
-    return result if math.isfinite(result) else None
+def positive_number(value: Any, where: str) -> float:
+    """Return ``value`` as a Python float; a SettingsError if it is not finite and > 0.
 
-
-def _positive(value: Any, where: str) -> float:
-    result = _as_float(value)
+    ``where`` is the key of the value, such as ``time.cfl``, for the error message.
+    """
+    result = as_float(value)
     if result is None or result <= 0:
         _fail(where, f"must be a finite number > 0, not {value!r}")
     return result
 
 
 def _integer(value: Any, where: str, minimum: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+    number = as_integer(value)
+    if number is None or number < minimum:
         _fail(where, f"must be an integer >= {minimum}, not {value!r}")
-    return value
+    return number
 
 
 def _int_triple(value: Any, where: str, minimum: int) -> tuple[int, int, int]:
-    if (
-        not isinstance(value, tuple)
-        or len(value) != 3
-        or any(isinstance(v, bool) or not isinstance(v, int) for v in value)
-        or any(v < minimum for v in value)
-    ):
+    numbers = triple(value, as_integer)
+    if numbers is None or min(numbers) < minimum:
         _fail(where, f"must be three integers >= {minimum}, not {value!r}")
-    return (value[0], value[1], value[2])
+    return numbers
 
 
 def _float_triple(value: Any, where: str) -> tuple[float, float, float]:
-    if not isinstance(value, tuple) or len(value) != 3:
+    numbers = triple(value, as_float)
+    if numbers is None:
         _fail(where, f"must be three finite numbers, not {value!r}")
-    v1, v2, v3 = (_as_float(v) for v in value)
-    if v1 is None or v2 is None or v3 is None:
-        _fail(where, f"must be three finite numbers, not {value!r}")
-    return (v1, v2, v3)
+    return numbers
 
 
 def _filter_every(value: Any) -> tuple[int, int, int]:
     """Read ``filter.every``: one interval for all directions, or one per direction."""
     values = value if isinstance(value, tuple) else (value, value, value)
-    if len(values) != 3 or any(
-        isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in values
-    ):
+    numbers = triple(values, as_integer)
+    if numbers is None or min(numbers) < 0:
         _fail(
             "filter.every",
             f"must be an integer >= 0 or three of them, not {value!r}",
         )
-    return (values[0], values[1], values[2])
+    return numbers
 
 
 class _Table:
@@ -491,50 +482,6 @@ class _Table:
 
 
 # --- background state -----------------------------------------------------------------
-
-
-def _material(rho0: Any, p0: Any, c0: Any, gamma: Any, prefix: str = "") -> Material:
-    gamma = _positive(gamma, f"{prefix}gamma")
-    rho0 = None if rho0 is None else _positive(rho0, f"{prefix}rho0")
-    p0 = None if p0 is None else _positive(p0, f"{prefix}p0")
-    c0 = None if c0 is None else _positive(c0, f"{prefix}c0")
-
-    # Background state of an ideal gas: c0² = gamma · p0 / rho0. Three given
-    # values must satisfy it within a relative 1e-6.
-    if rho0 is not None and p0 is not None and c0 is not None:
-        if not math.isclose(c0 * c0, gamma * p0 / rho0, rel_tol=1e-6):
-            _fail(
-                f"{prefix}c0",
-                f"{c0!r} disagrees with sqrt(gamma * p0 / rho0) = "
-                f"{math.sqrt(gamma * p0 / rho0)!r}; give two of rho0, p0, c0",
-            )
-        return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
-
-    # Fill from the defaults until two values are known, rho0 first.
-    if sum(v is not None for v in (rho0, p0, c0)) < 2 and rho0 is None:
-        rho0 = RHO0_DEFAULT
-    if sum(v is not None for v in (rho0, p0, c0)) < 2:
-        p0 = P0_DEFAULT
-
-    # Products, not powers: float ** raises OverflowError, * gives inf.
-    if c0 is None:
-        assert rho0 is not None and p0 is not None
-        key, c0 = "c0", math.sqrt(gamma * p0 / rho0)  # c0 = sqrt(gamma p0 / rho0)
-        value = c0
-    elif rho0 is None:
-        assert p0 is not None
-        key, rho0 = "rho0", gamma * p0 / (c0 * c0)  # rho0 = gamma p0 / c0²
-        value = rho0
-    else:
-        key, p0 = "p0", rho0 * c0 * c0 / gamma  # p0 = rho0 c0² / gamma
-        value = p0
-    if not math.isfinite(value) or value <= 0:
-        _fail(
-            f"{prefix}{key}",
-            f"the computed value {value!r} is not a finite number > 0; "
-            "the given values are out of range",
-        )
-    return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
 
 
 def resolve_material(
@@ -568,9 +515,50 @@ def resolve_material(
     ------
     SettingsError
         If a value is not a finite number > 0, the three values disagree, or the
-        computed value is out of the range of a float.
+        computed value is out of the range of a float; the message names the key of
+        the settings, such as ``material.c0``.
     """
-    return _material(rho0, p0, c0, gamma)
+    gamma = positive_number(gamma, "material.gamma")
+    rho0 = None if rho0 is None else positive_number(rho0, "material.rho0")
+    p0 = None if p0 is None else positive_number(p0, "material.p0")
+    c0 = None if c0 is None else positive_number(c0, "material.c0")
+
+    # Background state of an ideal gas: c0² = gamma · p0 / rho0. Three given
+    # values must satisfy it within a relative 1e-6.
+    if rho0 is not None and p0 is not None and c0 is not None:
+        if not math.isclose(c0 * c0, gamma * p0 / rho0, rel_tol=1e-6):
+            _fail(
+                "material.c0",
+                f"{c0!r} disagrees with sqrt(gamma * p0 / rho0) = "
+                f"{math.sqrt(gamma * p0 / rho0)!r}; give two of rho0, p0, c0",
+            )
+        return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
+
+    # Fill from the defaults until two values are known, rho0 first.
+    if sum(v is not None for v in (rho0, p0, c0)) < 2 and rho0 is None:
+        rho0 = RHO0_DEFAULT
+    if sum(v is not None for v in (rho0, p0, c0)) < 2:
+        p0 = P0_DEFAULT
+
+    # Products, not powers: float ** raises OverflowError, * gives inf.
+    if c0 is None:
+        assert rho0 is not None and p0 is not None
+        key, c0 = "c0", math.sqrt(gamma * p0 / rho0)  # c0 = sqrt(gamma p0 / rho0)
+        value = c0
+    elif rho0 is None:
+        assert p0 is not None
+        key, rho0 = "rho0", gamma * p0 / (c0 * c0)  # rho0 = gamma p0 / c0²
+        value = rho0
+    else:
+        key, p0 = "p0", rho0 * c0 * c0 / gamma  # p0 = rho0 c0² / gamma
+        value = p0
+    if not math.isfinite(value) or value <= 0:
+        _fail(
+            f"material.{key}",
+            f"the computed value {value!r} is not a finite number > 0; "
+            "the given values are out of range",
+        )
+    return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
 
 
 # --- loading --------------------------------------------------------------------------
@@ -595,8 +583,8 @@ def _block(data: Mapping[str, Any], section: str, *, taken: str = "") -> BlockSp
 
 def _check_sections(data: Mapping[str, Any]) -> None:
     for section in data:
-        if section not in _SECTIONS:
-            _fail(section, f"unknown section; known sections: {', '.join(_SECTIONS)}")
+        if section not in SECTIONS:
+            _fail(section, f"unknown section; known sections: {', '.join(SECTIONS)}")
     for section in _REQUIRED_SECTIONS:
         if section not in data:
             _fail(section, "required section is missing")
@@ -656,12 +644,11 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
     initial_condition = _block(data, "initial_condition")
 
     table = _Table(data, "material", ("rho0", "p0", "c0", "gamma"))
-    material = _material(
-        table.take("rho0", None),
-        table.take("p0", None),
-        table.take("c0", None),
-        table.take("gamma", GAMMA_DEFAULT),
-        prefix="material.",
+    material = resolve_material(
+        rho0=table.take("rho0", None),
+        p0=table.take("p0", None),
+        c0=table.take("c0", None),
+        gamma=table.take("gamma", GAMMA_DEFAULT),
     )
 
     table = _Table(data, "geometry", ("n", "x_min", "x_max"))
@@ -700,8 +687,8 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         _fail("time", "give exactly one of time.cfl and time.dt")
     time = TimeSettings(
         steps=steps,
-        cfl=None if cfl is None else _positive(cfl, "time.cfl"),
-        dt=None if dt is None else _positive(dt, "time.dt"),
+        cfl=None if cfl is None else positive_number(cfl, "time.cfl"),
+        dt=None if dt is None else positive_number(dt, "time.dt"),
     )
 
     table = _Table(

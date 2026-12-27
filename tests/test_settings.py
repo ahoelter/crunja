@@ -225,10 +225,28 @@ def test_material_errors(kw, key):
         resolve_material(**kw)
 
 
+def test_material_takes_numpy_numbers():
+    m = resolve_material(rho0=np.float32(1.5), p0=np.int64(100000))
+    assert (m.rho0, m.p0) == (1.5, 100000.0)
+    assert type(m.rho0) is float and type(m.p0) is float
+
+
+def test_material_error_names_the_key_of_the_settings():
+    with pytest.raises(SettingsError, match=r"^material\.rho0: "):
+        resolve_material(rho0=-1.0)
+
+
 def test_material_section_reaches_settings(minimal_settings):
     minimal_settings["material"] = {"c0": 340.0}
     m = load_settings(minimal_settings).material
     assert m.c0 == 340.0 and m.rho0 == 1.204
+
+
+def test_every_key_of_the_material_section_is_used(minimal_settings):
+    minimal_settings["material"] = {"rho0": 1.2, "p0": 1e5, "gamma": 1.3}
+    m = load_settings(minimal_settings).material
+    assert (m.rho0, m.p0, m.gamma) == (1.2, 1e5, 1.3)
+    assert m.c0 == pytest.approx(math.sqrt(1.3e5 / 1.2))
 
 
 # --- errors name the key
