@@ -12,7 +12,7 @@ from crunja.geometry import Grid
 from crunja.settings import Settings, SettingsError
 from crunja.state import FieldSpec, State
 
-__all__ = ["OutputFormat", "RunData", "Snapshots", "read", "selected_fields"]
+__all__ = ["OutputFormat", "RunData", "Snapshots", "read", "stored_field_names"]
 
 type Snapshots = int | slice | Sequence[int] | None
 """Which snapshots to read: one number, a slice, several numbers, or all (None)."""
@@ -95,7 +95,7 @@ class OutputFormat(NamedTuple):
     read: Callable[..., RunData]
 
 
-def selected_fields(settings: Settings, fields: Sequence[FieldSpec]) -> list[str]:
+def stored_field_names(settings: Settings, fields: Sequence[FieldSpec]) -> list[str]:
     """Return the names of the fields a run writes, those of ``io.fields`` or all.
 
     Parameters

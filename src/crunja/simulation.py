@@ -62,7 +62,7 @@ from crunja import registry
 from crunja.case import load_case
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
-from crunja.io import OutputFormat, selected_fields
+from crunja.io import OutputFormat, stored_field_names
 from crunja.settings import (
     IOSettings,
     RecordedOptions,
@@ -984,7 +984,7 @@ def run(
     for line in describe(sim).split("\n"):
         logger.info("%s", line)
     output = _output_format(sim.settings.io.format)
-    selected_fields(sim.settings, sim.fields)  # refuses an unknown name at once
+    stored_field_names(sim.settings, sim.fields)  # refuses an unknown name at once
     state = sim.initial_state
     if names := _not_finite(state):
         raise NotFiniteError(

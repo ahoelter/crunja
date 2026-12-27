@@ -42,7 +42,7 @@ import numpy as np
 
 import crunja
 from crunja.geometry import Grid, coordinates
-from crunja.io.base import OutputFormat, RunData, Snapshots, selected_fields
+from crunja.io.base import OutputFormat, RunData, Snapshots, stored_field_names
 from crunja.registry import register
 from crunja.settings import AXES, Settings
 from crunja.state import FieldSpec, State
@@ -162,7 +162,7 @@ def create(
     """
     path = Path(run_dir) / FILE_NAME
     specs = {spec.name: spec for spec in fields}
-    selected = selected_fields(settings, fields)
+    selected = stored_field_names(settings, fields)
     info = _run_info(run_info)
     if path.exists():
         raise FileExistsError(f"{str(path)!r} exists; remove this earlier output first")
