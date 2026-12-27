@@ -54,8 +54,9 @@ __all__ = [
 ]
 
 # Filter coefficients, Gaitonde & Visbal (2000), Table 1:
-# order -> (alpha -> (a_0, ..., a_N)). The table holds for any alpha; the blocks below
-# use alpha = 0 only.
+# order -> (alpha -> (a_0, ..., a_N)). The filter needs -0.5 < alpha <= 0.5; a larger
+# alpha damps less, and at 0.5 the filter changes nothing. The blocks below use
+# alpha = 0 only.
 _COEFFICIENTS: dict[int, Callable[[float], tuple[float, ...]]] = {
     2: lambda a: (1 / 2 + a, 1 / 2 + a),
     4: lambda a: (5 / 8 + 3 * a / 4, 1 / 2 + a, -1 / 8 + a / 4),

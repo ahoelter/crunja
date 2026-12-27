@@ -721,7 +721,8 @@ def _not_finite(state: State) -> str:
 def _blocks(steps: int, io: IOSettings) -> Iterator[tuple[int, bool]]:
     """Yield the stretches of a run: their steps, and whether a snapshot follows.
 
-    A stretch is a number of steps computed in one compiled loop. It ends at the next
+    A stretch is a number of steps computed by one call of a compiled loop; stretches of
+    the same length use the same loop, compiled once. A stretch ends at the next
     progress message or the next snapshot.
     """
     done = last_snapshot = 0
@@ -831,16 +832,16 @@ def run(
     -----
     The summary of the run, see :func:`crunja.describe`, is logged first.
 
-    The steps run in stretches of ``io.progress_every`` steps, each one compiled loop; a
-    stretch ends earlier where a snapshot is due. The loops are compiled before the
-    first step, and the time this takes is logged. Then the time stepper alone, without
-    the filter, runs over the first five steps (fewer if the run has fewer) from the
-    initial state, once to warm up and once timed; the results are dropped, and the time
-    per call is logged, once. The building blocks should therefore have no side effects.
-    After each stretch the fields are checked and the progress is logged, at level INFO
-    of the logger ``crunja``: the step, the time, the wall time per step in the stretch
-    (with the check of the fields after it) and the time left. The last line gives the
-    wall time of all steps.
+    The steps run in stretches of ``io.progress_every`` steps, each one call of a
+    compiled loop; a stretch ends earlier where a snapshot is due. The loops are
+    compiled before the first step, and the time this takes is logged. Then the time
+    stepper alone, without the filter, runs over the first five steps (fewer if the run
+    has fewer) from the initial state, once to warm up and once timed; the results are
+    dropped, and the time per call is logged, once. The building blocks should therefore
+    have no side effects. After each stretch the fields are checked and the progress is
+    logged, at level INFO of the logger ``crunja``: the step, the time, the wall time
+    per step in the stretch (with the check of the fields after it) and the time left.
+    The last line gives the wall time of all steps.
 
     An earlier output is replaced only after the new run has been assembled and its
     file created.
@@ -885,11 +886,11 @@ def run(
     logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
     del stepper_loop
 
-    # --- main loop: the time steps, in stretches of one compiled loop each ---
+    # --- main loop: the time steps, one call of a compiled loop per stretch ---
     done = last_snapshot = 0
     start = time.perf_counter()
     for n_steps, snapshot in _blocks(steps, io):
-        # One stretch: n_steps time steps as one compiled loop, from step done + 1.
+        # One stretch: n_steps time steps from step done + 1, in the loop of that length.
         block_start = time.perf_counter()
         state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
         # Check the fields; this waits for the device, so the measured time is complete.
