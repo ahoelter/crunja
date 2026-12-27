@@ -890,7 +890,8 @@ def run(
     done = last_snapshot = 0
     start = time.perf_counter()
     for n_steps, snapshot in _blocks(steps, io):
-        # One stretch: n_steps time steps from step done + 1, in the loop of that length.
+        # One stretch: n_steps time steps from step done + 1, by the loop of that length
+        # compiled above.
         block_start = time.perf_counter()
         state = loops[n_steps](state, sim.params, jnp.asarray(done + 1, jnp.int32))
         # Check the fields; this waits for the device, so the measured time is complete.
