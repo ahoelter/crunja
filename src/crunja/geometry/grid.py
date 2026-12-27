@@ -25,7 +25,11 @@ _FLOAT_TYPES = (np.dtype(np.float32), np.dtype(np.float64))
 
 @dataclass(frozen=True)
 class Grid:
-    """A uniform grid; hashable, so it can be a static argument of ``jax.jit``.
+    """A uniform grid; it cannot be changed.
+
+    It holds no arrays, only numbers and the float type, so it is hashable: JAX can
+    take it as a static argument of ``jax.jit``, a value that is a constant of the
+    compiled function.
 
     Made with :func:`make_grid`, or directly as ``Grid(n, x_min, x_max, dtype)``; the
     entries are converted to tuples of Python numbers and checked, and ``dx`` is
@@ -77,6 +81,7 @@ class Grid:
         # is the same point as x_min.
         dx = tuple((b - a) / m for a, b, m in zip(x_min, x_max, n, strict=True))
         entries = (("n", n), ("x_min", x_min), ("x_max", x_max), ("dtype", dtype))
+        # The dataclass is frozen; this is how it sets its own entries.
         for name, value in entries:
             object.__setattr__(self, name, value)
         object.__setattr__(self, "dx", (dx[0], dx[1], dx[2]))

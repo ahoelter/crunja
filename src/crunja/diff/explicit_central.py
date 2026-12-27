@@ -4,14 +4,16 @@ The first derivative at point ``i`` along an axis with spacing ``dx`` is
 
     df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
 
-with the standard coefficients ``c_k`` [1]_, [2]_, as CRUNA's
-``diff_x*_core_o2_e_c_p`` and ``diff_pen_core_o{4,6}_e_c_p``. As there, the stencil
-uses integer weights and one division, for order 6
-``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with ``d_k = f_{i+k} - f_{i-k}``; the
-differences are formed first, so the result equals CRUNA's mathematically, not bit
-for bit, and is exactly zero for a constant field.
-The neighbours beyond the ends of the axis come from the edge layer. Along an
-inactive axis (one grid point) the derivative is zero, as CRUNA's empty stencil.
+with the standard coefficients ``c_k`` [1]_, [2]_. The stencil uses integer weights
+and one division, for order 6 ``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with
+``d_k = f_{i+k} - f_{i-k}``; the differences are formed first, so the result is exactly
+zero for a constant field. The neighbours beyond the ends of the axis come from the
+edge layer. Along an inactive axis (one grid point) the derivative is zero.
+
+Compared with CRUNA: the stencils are its ``diff_x*_core_o2_e_c_p`` and
+``diff_pen_core_o{4,6}_e_c_p``, with the same integer weights. The results are equal
+mathematically, not bit for bit, because of the differences formed first. Along an axis
+with one point CRUNA uses an empty stencil, which also gives zero.
 
 References
 ----------
@@ -88,8 +90,9 @@ def _max_modified_wavenumber(order: int) -> float:
     and with them the stable time step.
     """
     c = central_coefficients(order)
-    # κ'(θ) = 2 Σ_k k c_k cos(k θ) is a Chebyshev series in cos θ: its roots are the
-    # candidates for the maximum.
+    # The maximum lies where κ'(θ) = 2 Σ_k k c_k cos(k θ) = 0. With x = cos θ, cos(k θ)
+    # is the Chebyshev polynomial T_k(x), so the candidates are the roots x of
+    # Σ_k k c_k T_k(x); the factor 2 does not move them.
     series = np.polynomial.chebyshev.Chebyshev(
         [0.0, *(k * ck for k, ck in enumerate(c, 1))]
     )
@@ -173,6 +176,7 @@ def make_diff_o6(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
     return _make_diff(6, grid, fill_edge)
 
 
+# The three functions differ only in the order, so their docstrings are made here.
 for _order, _make in ((2, make_diff_o2), (4, make_diff_o4), (6, make_diff_o6)):
     _make.__doc__ = _docstring(_order)
     _make.max_modified_wavenumber = _max_modified_wavenumber(_order)  # type: ignore[attr-defined]

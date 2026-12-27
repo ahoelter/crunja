@@ -13,8 +13,8 @@ Layout of the file (format version 1):
   ``symbol`` of the field; files written before the symbol was stored lack it.
 
 A snapshot of a field is one chunk of the dataset, or several if it is larger than
-1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are blocks
-inside the file; HDF5 puts them together when the data is read.
+1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are pieces
+of a dataset inside the file; HDF5 puts them together when the data is read.
 
 Only ``fields/`` holds snapshots, so other field data, such as a full record for a
 restart, can be added next to it later.
@@ -426,6 +426,7 @@ def read(
             )
         names = _names(fields, list(f["fields"]), path)
         indices = _indices(snapshots, _complete(f, names))
+        # [()] reads the whole array into memory.
         x1, x2, x3 = (f["grid"][axis][()] for axis in AXES)
         return RunData(
             settings=json.loads(f.attrs["settings_json"]),

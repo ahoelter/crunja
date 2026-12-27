@@ -1,9 +1,10 @@
 """Containers for the fields that change in time.
 
-The state is a dict from field name to an array of shape ``grid.n``, so it is a
-JAX pytree with one leaf per field. Fields are accessed by name: JAX returns
-dicts from its transformations with the keys sorted, so the order of the keys
-carries no meaning. Each set of equations describes its fields with a table of
+The state is a dict from field name to an array of shape ``grid.n``. JAX functions
+take such a dict of arrays as one argument (JAX calls it a pytree), and
+``jax.tree.map`` applies a function to each array in it. Fields are accessed by name:
+JAX returns dicts from its transformations with the keys sorted, so the order of the
+keys carries no meaning. Each set of equations describes its fields with a table of
 :class:`FieldSpec`.
 """
 
@@ -22,7 +23,9 @@ type State = dict[str, jax.Array]
 """The fields that change in time, by name, each of shape ``grid.n``."""
 
 type Params = dict[str, jax.Array]
-"""Arrays the equations take as input, such as material fields; differentiable."""
+"""Arrays the equations take as input, such as material fields; differentiable. They
+are inputs of the compiled step, not constants of it, so their values can change
+without compiling it again."""
 
 type RHS = Callable[[State, Params, jax.Array], State]
 """Right-hand side ``(state, params, t)`` -> time derivative of every field."""

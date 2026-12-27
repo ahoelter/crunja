@@ -164,6 +164,8 @@ def gauss_pulse(
     # sigma = gauss_width · largest spacing of the active axes.
     sigma = gauss_width * max(grid.dx[axis] for axis in active)
     lengths = [grid.x_max[axis] - grid.x_min[axis] for axis in active]
+    # At 4 sigma the pulse has fallen to exp(-16) = 1e-7 of its peak, about the rounding
+    # error of single precision.
     if min(lengths) / 2 < 4 * sigma:
         warnings.warn(
             f"the Gaussian pulse does not fit the box: 4 sigma = {4 * sigma:.4g} m "

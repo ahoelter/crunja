@@ -14,7 +14,7 @@ folder = "~/crunja/usr/example/two_pulses_periodic"
 [equations]
 name = "linear_acoustic_p_u"
 
-[geometry]
+[geometry]  # periodic in every direction; there are no other boundaries yet
 n = [100, 100, 100]
 x_min = [0.0, 0.0, 0.0]
 x_max = [1.0, 1.0, 1.0]
@@ -24,11 +24,13 @@ diff = "explicit_central_o6"
 time = "rk4"
 
 [filter]
+# A filter, not the derivative of the same name. It acts after every time step;
+# every = 5 would apply it in every fifth step.
 name = "explicit_central_o6"
 
 [time]
 steps = 50
-dt = 2e-5  # s; 50 steps are 1 ms
+dt = 2e-5  # s; 50 steps are 1 ms; CFL number 0.69, stable up to 1.03
 
 [initial_condition]
 name = "two_pulses"  # the options of pulse.py keep their defaults

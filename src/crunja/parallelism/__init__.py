@@ -4,6 +4,9 @@ A ``parallelism`` block makes the edge-layer filler of a grid. Built-in blocks:
 
 - ``single``: one device, periodic in every direction
   (:func:`crunja.parallelism.single.make_fill_edge`).
+
+So far this block also sets the boundary condition: the box is periodic because the
+edge layer holds the points from the opposite side.
 """
 
 from crunja.parallelism import single
