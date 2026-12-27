@@ -18,7 +18,7 @@ built; see :mod:`crunja.case`.
 import math
 import os
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
@@ -30,10 +30,12 @@ __all__ = [
     "Geometry",
     "IOSettings",
     "Material",
+    "MissingOptionError",
     "Settings",
     "SettingsError",
     "TimeSettings",
     "apply_precision",
+    "check_known",
     "load_settings",
     "resolve_material",
 ]
@@ -200,7 +202,7 @@ class IOSettings:
     format : str
         Name of the output writer.
     directory : str
-        Output directory.
+        Output directory, as written; a ``~`` at its start is the home folder.
     snapshot_every : int
         Steps between two snapshots of the fields, >= 1.
     fields : tuple of str or None
@@ -308,12 +310,22 @@ def _freeze(value: Any, where: str) -> Any:
     _fail(where, f"must be a string, number, boolean, array or table, not {value!r}")
 
 
+class MissingOptionError(SettingsError, KeyError):
+    """Raised when a block reads an option with ``options[key]`` that is not given."""
+
+    def __str__(self) -> str:
+        """Return the message without the quotes that KeyError adds."""
+        return str(self.args[0])
+
+
 class RecordedOptions(_FrozenDict):
     """The options of a block, with a record of those the block asks for.
 
     A block reads its options with ``options[key]`` or ``options.get(key, default)``.
     The record ``used`` holds each option asked for with the value the block got, the
-    given one or its default, so a run can be stored with every value it used. Looking
+    given one or its default, so a run can be stored with every value it used. Reading
+    an option that is not given with ``options[key]`` raises
+    :class:`MissingOptionError`: it is a required one. Looking
     at the options in another way (``in``, ``len``, iteration, ``dict(options)``)
     shows the given ones and is not recorded.
 
@@ -348,6 +360,12 @@ class RecordedOptions(_FrozenDict):
         """End the record: from now on only options already asked for are given."""
         self._closed = True
 
+    def _refuse_taken(self, key: str) -> None:
+        if key in self._taken:
+            raise ValueError(
+                f"{self._section}.{key} is a key of the section, not an option"
+            )
+
     def _record(self, key: str, value: Any) -> None:
         where = f"{self._section}.{key}"
         if key not in self.used:
@@ -365,7 +383,10 @@ class RecordedOptions(_FrozenDict):
             )
 
     def __getitem__(self, key: str) -> Any:
-        """Return a given option and record it."""
+        """Return a given option and record it; it is an error if it is missing."""
+        if key not in self:
+            self._refuse_taken(key)
+            raise MissingOptionError(f"{self._section}.{key}: required key is missing")
         value = super().__getitem__(key)
         self._record(key, value)
         return value
@@ -374,11 +395,9 @@ class RecordedOptions(_FrozenDict):
         """Return a given option or the default, and record it."""
         if key in self:
             return self[key]
-        where = f"{self._section}.{key}"
-        if key in self._taken:
-            raise ValueError(f"{where} is a key of the section, not an option")
+        self._refuse_taken(key)
         try:
-            value = _freeze(default, where)
+            value = _freeze(default, f"{self._section}.{key}")
         except SettingsError as err:
             raise SettingsError(f"{err}; this is the default of the block") from err
         self._record(key, value)
@@ -387,6 +406,38 @@ class RecordedOptions(_FrozenDict):
     def __reduce__(self) -> tuple[Any, ...]:
         """Copy and pickle as the given options, without the record."""
         return (_FrozenDict, (dict(self),))
+
+
+def check_known(options: Mapping[str, Any], section: str, known: Sequence[str]) -> None:
+    """Refuse options that a block does not know, if it is called outside a run.
+
+    Parameters
+    ----------
+    options : Mapping
+        The options the block got.
+    section : str
+        The section of the settings, for the error message.
+    known : sequence of str
+        The options the block knows.
+
+    Raises
+    ------
+    SettingsError
+        If ``options`` is a plain mapping with an unknown option.
+
+    Notes
+    -----
+    In a run the options are :class:`RecordedOptions` and nothing is checked here:
+    :func:`crunja.build` reports those the block did not ask for, as an error or, for a
+    block passed directly, as a warning.
+    """
+    if isinstance(options, RecordedOptions):
+        return
+    for key in options:
+        if key not in known:
+            _fail(
+                f"{section}.{key}", f"unknown option; known options: {', '.join(known)}"
+            )
 
 
 # --- checks of single values ----------------------------------------------------------
