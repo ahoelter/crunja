@@ -16,18 +16,22 @@ def two_pulses(grid, equations, params, options):
     """Return two Gaussian pressure pulses; all other fields are zero.
 
     p = amplitude · Σ exp(-r² / sigma²), with r the distance to each centre and
-    sigma = gauss_width · dx. The options are read with defaults, so a run stores
-    every value it used.
+    sigma = gauss_width · dx. In a 2D run, distance and spacing are taken over the
+    directions with more than one point. The options are read with defaults, so a run
+    stores every value it used.
     """
     centers = options.get("centers", [[0.35, 0.5, 0.5], [0.65, 0.5, 0.5]])
     amplitude = options.get("amplitude", 10.0)  # Pa
-    sigma = options.get("gauss_width", 5) * max(grid.dx)  # m
+    # In a 2D run, dx of the direction with one point is the length of the box.
+    active = [axis for axis in range(3) if grid.active[axis]]
+    dx = max(grid.dx[axis] for axis in active)
+    sigma = options.get("gauss_width", 5) * dx  # m
     # The pressure lies on the grid points.
-    x1, x2, x3 = jnp.meshgrid(*coordinates(grid), indexing="ij")
+    x = jnp.meshgrid(*coordinates(grid), indexing="ij")
     state = zeros_state(grid, equations.fields)
-    for c1, c2, c3 in centers:
+    for center in centers:
         # The plain distance, not the periodic one: the pulses stay away from the
         # faces of the box.
-        r2 = (x1 - c1) ** 2 + (x2 - c2) ** 2 + (x3 - c3) ** 2
+        r2 = sum((x[axis] - center[axis]) ** 2 for axis in active)
         state["pressure"] = state["pressure"] + amplitude * jnp.exp(-r2 / sigma**2)
     return state
