@@ -1,6 +1,6 @@
 """Explicit central differences of order 2, 4 and 6 on a periodic grid.
 
-The first derivative at point ``i`` along an axis with spacing ``dx`` is
+The first derivative at point ``i`` along an axis with spacing ``dx`` is::
 
     df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
 

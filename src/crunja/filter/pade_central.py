@@ -1,12 +1,12 @@
 """Padé-type central filters of Gaitonde and Visbal (2000) on a periodic grid.
 
-The filtered values ``g`` of a field ``f`` along one axis satisfy [1]_, eq. (4),
+The filtered values ``g`` of a field ``f`` along one axis satisfy [1]_, eq. (4)::
 
     alpha g_{i-1} + g_i + alpha g_{i+1} = Σ_{n=0..N} (a_n / 2) (f_{i+n} + f_{i-n}),
 
 with the coefficients ``a_n(alpha)`` of [1]_, Table 1, for the orders ``2N`` = 2, 4,
 6, 8 and 10. At ``alpha = 0`` the left side is ``g_i`` alone, which gives the explicit
-filter of the blocks ``explicit_central_o*``
+filter of the blocks ``explicit_central_o*``::
 
     g_i = a_0 f_i + Σ_{n=1..N} (a_n / 2) (f_{i+n} + f_{i-n}).
 

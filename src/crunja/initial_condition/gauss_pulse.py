@@ -1,6 +1,6 @@
 """Gaussian pressure pulse in a periodic box.
 
-The pressure at the start of the run is [1]_, eq. (27),
+The pressure at the start of the run is [1]_, eq. (27)::
 
     p = amplitude · exp(-r² / sigma²),   sigma = gauss_width · max(dx),
 

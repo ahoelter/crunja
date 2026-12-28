@@ -1,0 +1,23 @@
+/* No numbered links "(1,2)" from a reference back to the places that cite it. */
+.citation > .backrefs {
+  display: none;
+}
+
+/* The text cites by author and year, so the bibliography needs no labels such as
+   "[Lel92]", no column for them, and space between its entries. */
+.bibliography .citation > .label {
+  display: none;
+}
+
+.bibliography .citation-list {
+  display: block;
+}
+
+.bibliography .citation {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.bibliography .citation > p {
+  margin-left: 0;
+}

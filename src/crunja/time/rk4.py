@@ -1,6 +1,6 @@
 """Classical fourth-order Runge-Kutta scheme.
 
-One step from ``t`` to ``t + dt`` of ``dq/dt = rhs(q, t)``:
+One step from ``t`` to ``t + dt`` of ``dq/dt = rhs(q, t)``::
 
     k1 = rhs(q,               t)
     k2 = rhs(q + dt/2 · k1,   t + dt/2)

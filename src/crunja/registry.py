@@ -35,6 +35,7 @@ KINDS: tuple[str, ...] = (
     "parallelism",
     "io",
 )
+"""The kinds of building blocks."""
 
 # kind -> name -> block
 _REGISTRY: dict[str, dict[str, Any]] = {kind: {} for kind in KINDS}
@@ -59,7 +60,7 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     Parameters
     ----------
     kind : str
-        Kind of the block, one of :data:`KINDS`.
+        Kind of the block, one of :data:`~crunja.registry.KINDS`.
     name : str
         Name by which a settings file selects the block.
     overwrite : bool, optional
@@ -74,8 +75,8 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     Raises
     ------
     ValueError
-        If `kind` is not one of :data:`KINDS`, or if a block of this kind is already
-        registered under `name` and `overwrite` is False.
+        If `kind` is not one of :data:`~crunja.registry.KINDS`, or if a block of this
+        kind is already registered under `name` and `overwrite` is False.
 
     Notes
     -----
@@ -108,7 +109,7 @@ def get(kind: str, name: str) -> Any:
     Parameters
     ----------
     kind : str
-        Kind of the block, one of :data:`KINDS`.
+        Kind of the block, one of :data:`~crunja.registry.KINDS`.
     name : str
         Name of the block.
 
@@ -135,7 +136,7 @@ def available(kind: str) -> tuple[str, ...]:
     Parameters
     ----------
     kind : str
-        Kind of the blocks, one of :data:`KINDS`.
+        Kind of the blocks, one of :data:`~crunja.registry.KINDS`.
 
     Returns
     -------
@@ -145,7 +146,7 @@ def available(kind: str) -> tuple[str, ...]:
     Raises
     ------
     ValueError
-        If `kind` is not one of :data:`KINDS`.
+        If `kind` is not one of :data:`~crunja.registry.KINDS`.
     """
     _check_kind(kind)
     return tuple(sorted(_REGISTRY[kind]))

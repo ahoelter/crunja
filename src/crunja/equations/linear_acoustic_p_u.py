@@ -1,7 +1,7 @@
 """Linear acoustic equations for pressure and velocity.
 
 Without flow and with a constant background state, the linear acoustic equations
-are [1]_, eq. (2),
+are [1]_, eq. (2)::
 
     ∂p/∂t   = -rho0 c0² (∂u_1/∂x_1 + ∂u_2/∂x_2 + ∂u_3/∂x_3),
     ∂u_i/∂t = -(1 / rho0) ∂p/∂x_i,   i = 1, 2, 3,
