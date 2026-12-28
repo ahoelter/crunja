@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass, field
 from typing import TypeAliasType
 
+import pybtex.plugin
+from pybtex.style.formatting.plain import Style as PlainStyle
 from sphinx.pycode import ModuleAnalyzer
 from sphinxcontrib.bibtex.plugin import register_plugin
 from sphinxcontrib.bibtex.style.referencing import BracketStyle
@@ -84,7 +86,15 @@ def setup(app):
 # --- references -----------------------------------------------------------------------
 
 bibtex_bibfiles = ["references.bib"]
+bibtex_default_style = "short_names"
 bibtex_reference_style = "author_year_round"
+
+
+class ShortNames(PlainStyle):
+    """Bibliography sorted by author, with first names as initials: "S. K. Lele"."""
+
+    def __init__(self, **options):
+        super().__init__(abbreviate_names=True, **options)
 
 
 @dataclass
@@ -96,6 +106,7 @@ class RoundBrackets(AuthorYearReferenceStyle):
     )
 
 
+pybtex.plugin.register_plugin("pybtex.style.formatting", "short_names", ShortNames)
 register_plugin(
     "sphinxcontrib.bibtex.style.referencing", "author_year_round", RoundBrackets
 )
