@@ -20,7 +20,7 @@ and force terms, evaluated in the same order. CRUNA computes
 
 References
 ----------
-.. [1] A. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
+.. [1] A. B. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
    discretization for room acoustic simulation based on the non-linear Euler
    equations", Acta Acustica 8, 75 (2024), https://doi.org/10.1051/aacus/2024071.
    Eq. (2).

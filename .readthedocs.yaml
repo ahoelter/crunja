@@ -8,9 +8,10 @@ build:
 
 python:
   install:
-    - method: pip
-      path: .
-      extra_requirements:
+    # the versions of uv.lock, as in the checks on GitHub
+    - method: uv
+      command: sync
+      extras:
         - docs
 
 sphinx:
