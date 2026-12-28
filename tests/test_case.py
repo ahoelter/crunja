@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import traceback
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -254,20 +253,18 @@ def test_error_in_a_case_file_names_the_file(folder, settings, text, error):
     assert str(file) in "".join(traceback.format_exception(caught.value))
 
 
-def test_case_can_be_loaded_after_an_error_was_corrected(folder, settings):
-    # strength.py comes after pulse.py, which imports it: the old one must not stay.
-    (folder / "strength.py").write_text(TRACE + "LEVEL = 3.0\n")
-    block = "from . import strength\n" + BLOCK.format(name="mine", level="LEVEL")
+def test_error_in_a_file_advises_to_restart_the_kernel(folder, settings):
+    advice = ["In a notebook: correct the case file, then restart the kernel."]
+    block = BLOCK.format(name="mine", level=3.0)
     (folder / "pulse.py").write_text(block + "LEVEL = 1 / 0\n")
-    for _ in range(2):  # the same error again, not "already registered"
-        with pytest.raises(ZeroDivisionError):
-            build(settings)
-    assert "mine" not in registry.available("initial_condition")
-
-    (folder / "strength.py").write_text(TRACE + "LEVEL = 3.0 + 1.0\n")
-    (folder / "pulse.py").write_text(block + "LEVEL = strength.LEVEL\n")
-    np.testing.assert_array_equal(build(settings).initial_state["pressure"], 4.0)
-    assert loaded() == ["strength.py"] * 3
+    with pytest.raises(ZeroDivisionError) as err:
+        build(settings)
+    assert err.value.__notes__ == advice
+    # Without a restart the block of the first attempt is in the way.
+    (folder / "pulse.py").write_text(block)
+    with pytest.raises(ValueError, match="'mine' is already registered") as err:
+        build(settings)
+    assert err.value.__notes__ == advice
 
 
 def test_error_in_a_file_added_later_keeps_the_case(folder, settings):
@@ -279,15 +276,6 @@ def test_error_in_a_file_added_later_keeps_the_case(folder, settings):
     (folder / "source.py").unlink()
     np.testing.assert_array_equal(build(settings).initial_state["pressure"], 3.0)
     assert loaded() == ["pulse.py"]
-
-
-def test_folder_that_cannot_be_read_is_refused(settings, monkeypatch):
-    def refuse(path):
-        raise PermissionError(13, "Permission denied")
-
-    monkeypatch.setattr(Path, "iterdir", refuse)
-    with pytest.raises(SettingsError, match=r"^case\.folder: .*: Permission denied$"):
-        build(settings)
 
 
 def test_case_file_that_ends_python_is_an_error(folder, settings):

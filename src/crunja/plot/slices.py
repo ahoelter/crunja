@@ -112,9 +112,8 @@ def plot_slice(
         If ``snapshot`` is not one integer.
     ValueError
         If ``normal`` is not a direction, ``at`` lies outside the box, ``vmax`` is not
-        a finite number > 0, the plane has only one grid point along one of its
-        directions or, without ``vmax``, no finite value; or if the output cannot be
-        read, see :func:`crunja.read`.
+        a finite number > 0, or the plane has only one grid point along one of its
+        directions; or if the output cannot be read, see :func:`crunja.read`.
     ImportError
         If matplotlib is not installed.
 
@@ -154,12 +153,7 @@ def plot_slice(
     values = np.take(data.fields[field][0], index, axis=axis)  # axes: across, up
 
     if vmax is None:
-        finite = np.abs(values[np.isfinite(values)])
-        if finite.size == 0:
-            raise ValueError(
-                f"the plane of {field} has no finite value; give vmax to show it"
-            )
-        vmax = float(finite.max()) or 1.0  # a field that is zero: any range shows it
+        vmax = float(np.abs(values).max()) or 1.0  # zero field: any range shows it
     if ax is None:
         _, ax = plt.subplots(layout="constrained")
     # One cell per grid point, centred on it.

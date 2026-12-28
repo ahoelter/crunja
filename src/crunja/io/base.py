@@ -65,8 +65,7 @@ class OutputFormat(NamedTuple):
         The file the format writes into the run folder; :func:`read` finds the
         format of a run folder by it. ``create`` makes this file, and ``append`` writes
         into it and never puts a new one in its place: :func:`crunja.run` would take
-        the new one for the output of another run and stop. The output of a format whose
-        ``create`` makes no such file is not protected against another run.
+        the new one for the output of another run and stop.
     create : callable
         ``create(run_dir, settings, grid, fields, run_info)`` starts the output of a
         run in the folder ``run_dir``: the settings, the grid, which of the

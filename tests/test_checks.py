@@ -29,7 +29,7 @@ def test_numbers(value):
 
 @pytest.mark.parametrize(
     "value",
-    [True, np.True_, "2", None, [2.0], math.nan, math.inf, 10**400, 2j, np.array(2.0)],
+    [True, np.True_, "2", None, [2.0], math.nan, math.inf, 2j, np.array(2.0)],
 )
 def test_no_finite_numbers(value):
     assert as_float(value) is None

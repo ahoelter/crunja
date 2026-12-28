@@ -279,18 +279,18 @@ def test_step_that_changes_a_field_type_is_refused(minimal_settings):
     def stepper(rhs, state, params, t, dt):
         return {name: value.astype(jnp.float16) for name, value in state.items()}
 
-    with pytest.raises(
-        ValueError, match="one step must keep the shape and type.*float16"
-    ):
-        build(case(minimal_settings), time=stepper)
+    sim = build(case(minimal_settings), time=stepper)
+    with pytest.raises(TypeError, match="pressure.*float32.*float16"):  # from JAX
+        advance(sim.step, sim.initial_state, sim.params, 1, 2)
 
 
 def test_step_that_drops_a_field_is_refused(minimal_settings):
     def stepper(rhs, state, params, t, dt):
         return {"pressure": state["pressure"]}
 
-    with pytest.raises(ValueError, match="one step must return the fields"):
-        build(case(minimal_settings), time=stepper)
+    sim = build(case(minimal_settings), time=stepper)
+    with pytest.raises(TypeError, match="velocity_1"):  # from JAX
+        advance(sim.step, sim.initial_state, sim.params, 1, 2)
 
 
 @pytest.mark.parametrize("speed", [0.0, -1.0, float("nan"), float("inf")])
@@ -302,37 +302,6 @@ def test_invalid_signal_speed_is_refused(minimal_settings, speed):
     )
     with pytest.raises(ValueError, match="largest signal speed"):
         build(case(minimal_settings), equations=equations)
-
-
-@pytest.mark.parametrize("limit", [0.0, -2.0, float("nan"), "2.8"])
-def test_invalid_stability_data_is_refused(minimal_settings, limit):
-    def stepper(rhs, state, params, t, dt):
-        return rk4_step(rhs, state, params, t, dt)
-
-    stepper.imaginary_stability_limit = limit
-    with pytest.raises(ValueError, match="imaginary_stability_limit"):
-        build(case(minimal_settings), time=stepper)
-
-
-def test_stability_data_may_be_a_numpy_number_but_no_bool(minimal_settings, caplog):
-    def stepper(rhs, state, params, t, dt):
-        return rk4_step(rhs, state, params, t, dt)
-
-    def stable_up_to(limit):
-        """Return the numbers logged about the stability, with all their digits."""
-        stepper.imaginary_stability_limit = limit
-        caplog.clear()
-        with caplog.at_level(logging.INFO, logger="crunja"):
-            build(case(minimal_settings), time=stepper)
-        (record,) = (r for r in caplog.records if "stable up to" in r.msg)
-        return [float(number) for number in record.args]
-
-    # Converted first: the limit is computed in double precision in both cases.
-    limit = np.float32(2.8)
-    assert stable_up_to(limit) == stable_up_to(float(limit))
-    stepper.imaginary_stability_limit = True
-    with pytest.raises(ValueError, match="imaginary_stability_limit"):
-        build(case(minimal_settings), time=stepper)
 
 
 def test_initial_condition_with_wrong_fields_is_refused(minimal_settings):
@@ -531,11 +500,14 @@ def test_advance_of_zero_steps_returns_the_state(minimal_settings):
 
 
 @pytest.mark.parametrize(
-    ("first_step", "n_steps"), [(1, -1), (1, 1.5), (1, True), (1.0, 2)]
+    ("first_step", "n_steps", "error"),
+    [(1, -1, ValueError), (1, 1.5, TypeError), (1.5, 2, TypeError)],
 )
-def test_advance_refuses_invalid_step_numbers(minimal_settings, first_step, n_steps):
+def test_advance_refuses_invalid_step_numbers(
+    minimal_settings, first_step, n_steps, error
+):
     sim = build(case(minimal_settings))
-    with pytest.raises(ValueError, match="n_steps"):
+    with pytest.raises(error, match="n_steps|integer"):
         advance(sim.step, sim.initial_state, sim.params, first_step, n_steps)
 
 
@@ -881,12 +853,10 @@ def test_barrier_changes_results_and_gradients_only_by_rounding(
 def test_block_that_is_no_equation_set(minimal_settings, monkeypatch):
     monkeypatch.setitem(registry._REGISTRY["equations"], "plain", lambda: None)
     s = case(minimal_settings)
-    with pytest.raises(TypeError, match="'equations'.*EquationSet.*function"):
+    with pytest.raises(TypeError, match="EquationSet, not function"):
         build(s, equations=lambda: None)
     s["equations"]["name"] = "plain"
-    with pytest.raises(
-        SettingsError, match=r"^equations\.name: .*'plain'.*EquationSet.*function"
-    ):
+    with pytest.raises(TypeError, match="EquationSet, not function"):
         build(s)
 
 

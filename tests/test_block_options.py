@@ -1,8 +1,6 @@
 """The options of the building blocks: recorded, completed and stored with a run."""
 
-import copy
 import json
-import pickle
 import warnings
 
 import jax.numpy as jnp
@@ -160,16 +158,6 @@ def test_looking_at_the_options_is_not_asking(case, monkeypatch):
         build(case)
 
 
-def test_options_can_be_copied(case, monkeypatch):
-    def block(grid, equations, params, options):
-        assert copy.deepcopy(options) == {"level": 2}
-        assert pickle.loads(pickle.dumps(options)) == {"level": 2}
-        return uniform()(grid, equations, params, options)
-
-    use(monkeypatch, case, "initial_condition", block, level=2)
-    assert dict(build(case).settings.initial_condition.options) == {"level": 2}
-
-
 def test_equations_take_no_options(case):
     case["equations"]["viscosity"] = 1.8e-5
     with pytest.raises(SettingsError, match=r"^equations\.viscosity: "):
@@ -251,7 +239,7 @@ def test_rerun_needs_the_block_passed_again(case):
     stored = crunja.read(run(case, initial_condition=block, time=rk4_step)).settings
     with pytest.raises(
         SettingsError,
-        match=r"^initial_condition\.name: .*uniform.*initial_condition=.* again",
+        match=r"^initial_condition\.name: .*'passed directly: .*uniform",
     ):
         build(stored)
     again = build(stored, initial_condition=block)
@@ -275,7 +263,7 @@ def test_default_that_cannot_be_stored(case, default):
         options.get("phase", default)
         return zeros_state(grid, equations.fields)
 
-    with pytest.raises(SettingsError, match=r"^initial_condition\.phase.*default"):
+    with pytest.raises(SettingsError, match=r"^initial_condition\.phase"):
         build(case, initial_condition=block)
 
 
@@ -302,36 +290,17 @@ def test_two_defaults_for_one_option(case):
         build(case, initial_condition=block)
 
 
-@pytest.mark.parametrize("key", ["name", "every"])
-def test_key_that_is_not_an_option(case, key):
-    def my_filter(options, grid, fill_edge):
-        options.get(key, "x")
-        return lambda f, axis: f
-
-    with pytest.raises(ValueError, match=rf"filter\.{key} .*not an option"):
-        build(case, filter=my_filter)
-
-
 def test_option_asked_for_while_the_step_is_compiled(case):
-    asks = ["strength"]
-
     def my_filter(options, grid, fill_edge):
         def filter_(f, axis):
-            for key in asks:
-                f = f * options.get(key, 1.0)
-            return f
+            return f * options.get("strength", 1.0)
 
         return filter_
 
     sim = build(case, filter=my_filter)
     assert dict(sim.settings.filter.options) == {"strength": 1.0}
-    n = jnp.asarray(1, jnp.int32)
-    sim.step(sim.initial_state, sim.params, n)  # the same option again is fine
-    asks.append("late")
-    with pytest.raises(ValueError, match=r"filter\.late.*after the run was built"):
-        sim.step(sim.initial_state, sim.params, n)
-    with pytest.raises(ValueError, match=r"filter\.late.*after the run was built"):
-        crunja.advance(sim.step, sim.initial_state, sim.params, 1, 2)
+    # The same option again is fine.
+    crunja.advance(sim.step, sim.initial_state, sim.params, 1, 2)
 
 
 # --- a required option, and built-in blocks passed directly ---------------------------
@@ -345,15 +314,6 @@ def test_missing_required_option_is_named(case, monkeypatch):
     with pytest.raises(SettingsError) as caught:
         build(case)
     assert str(caught.value) == "initial_condition.radius: required key is missing"
-
-
-@pytest.mark.parametrize("key", ["name", "every"])
-def test_key_that_is_not_an_option_is_not_called_missing(case, key):
-    def my_filter(options, grid, fill_edge):
-        options[key]
-
-    with pytest.raises(ValueError, match=rf"filter\.{key} .*not an option"):
-        build(case, filter=my_filter)
 
 
 def test_leftover_option_of_a_built_in_block_passed_directly(case):

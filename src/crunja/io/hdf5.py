@@ -2,15 +2,15 @@
 
 Layout of the file (format version 1):
 
-- attributes ``crunja_version``, ``format_version``, ``precision``,
-  ``settings_json`` (the resolved settings as JSON) and one attribute per entry of
-  the run information, such as ``dt`` and ``cfl``;
+- attributes ``crunja_version``, ``format_version``, ``settings_json`` (the resolved
+  settings as JSON) and one attribute per entry of the run information, such as ``dt``
+  and ``cfl``;
 - ``grid/x1``, ``grid/x2``, ``grid/x3``: coordinates of the grid points in the
   run's precision, unit ``m``;
 - ``time`` (float64) and ``step`` (int64): one entry per snapshot;
 - ``fields/<name>``: shape ``(n_snapshots, n1, n2, n3)`` in the run's precision,
   growing along the first axis, with the attributes ``unit``, ``position`` and
-  ``symbol`` of the field; files written before the symbol was stored lack it.
+  ``symbol`` of the field.
 
 A snapshot of a field is one chunk of the dataset, or several if it is larger than
 1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are pieces
@@ -31,7 +31,6 @@ environment variable ``HDF5_USE_FILE_LOCKING`` overrides this choice of crunja.
 import contextlib
 import json
 import math
-import operator
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -61,12 +60,10 @@ FORMAT_VERSION = 1
 """Version of the layout; a reader refuses files of a newer version."""
 
 # Attributes of the file that are not run information.
-_FIXED_ATTRIBUTES = ("crunja_version", "format_version", "precision", "settings_json")
+_FIXED_ATTRIBUTES = ("crunja_version", "format_version", "settings_json")
 
 # Largest chunk of a field; HDF5 1.x needs less than 4 GiB.
 _MAX_CHUNK_BYTES = 2**30
-
-_PRECISION_OF = {np.dtype(np.float32): "single", np.dtype(np.float64): "double"}
 
 
 # --- the file -------------------------------------------------------------------------
@@ -92,27 +89,6 @@ def _open(path: Path, mode: str) -> h5py.File:
 
 
 # --- create ---------------------------------------------------------------------------
-
-
-def _run_info(run_info: Mapping[str, float]) -> dict[str, float]:
-    """Check the run information: names free for attributes, finite numbers."""
-    checked = {}
-    for name, value in run_info.items():
-        if not isinstance(name, str) or not name or name in _FIXED_ATTRIBUTES:
-            raise ValueError(
-                f"run_info: {name!r} cannot name an entry; names must be non-empty and "
-                f"other than {', '.join(_FIXED_ATTRIBUTES)}"
-            )
-        try:
-            if isinstance(value, bool | np.bool_ | str | bytes):
-                raise TypeError
-            number = float(value)  # also a NumPy or JAX number
-        except (TypeError, ValueError):
-            number = math.nan
-        if not math.isfinite(number):
-            raise ValueError(f"run_info: {name} must be a finite number, not {value!r}")
-        checked[name] = number
-    return checked
 
 
 def _chunk_shape(n: Sequence[int], dtype: np.dtype) -> tuple[int, ...]:
@@ -159,27 +135,20 @@ def create(
     ------
     SettingsError
         If ``settings.io.fields`` names a field the equations do not have.
-    ValueError
-        If ``run_info`` has an entry that is not a finite number, or a name that is
-        taken.
     FileExistsError
         If the file exists; whoever starts the run decides whether to remove it.
     """
     path = Path(run_dir) / FILE_NAME
     specs = {spec.name: spec for spec in fields}
     selected = stored_field_names(settings, fields)
-    info = _run_info(run_info)
-    if path.exists():
-        raise FileExistsError(f"{str(path)!r} exists; remove this earlier output first")
     path.parent.mkdir(parents=True, exist_ok=True)
 
     f = _open(path, "x")  # "x": fails if the file appeared in the meantime
     try:
         f.attrs["crunja_version"] = crunja.__version__
         f.attrs["format_version"] = FORMAT_VERSION
-        f.attrs["precision"] = _PRECISION_OF[np.dtype(grid.dtype)]
         f.attrs["settings_json"] = json.dumps(settings.resolved)
-        for name, value in info.items():
+        for name, value in run_info.items():
             f.attrs[name] = value
         for axis, x in zip(AXES, coordinates(grid), strict=True):
             f.create_dataset(f"grid/{axis}", data=np.asarray(x)).attrs["unit"] = "m"
@@ -247,47 +216,18 @@ def append(run_dir: str | os.PathLike[str], state: State, t: float, step: int) -
         If the file does not exist.
     OSError
         If the file is open in this process with file locking.
-    ValueError
-        If the state does not fit the file, ``t`` is not finite, or ``step`` is not
-        after the last stored step. Nothing is written then.
     """
     path = Path(run_dir) / FILE_NAME
-    if not path.is_file():
-        raise FileNotFoundError(f"{str(path)!r} does not exist; create it first")
-    step = operator.index(step)
-    t = float(t)
-    if not math.isfinite(t):
-        raise ValueError(f"the time of a snapshot must be finite, not {t!r}")
-
     with _open(path, "r+") as f:
         group = f["fields"]
-        values = {}
-        for name, dataset in group.items():
-            if name not in state:
-                raise ValueError(f"the state has no field {name!r}; the file stores it")
-            value = np.asarray(state[name])
-            if value.shape != dataset.shape[1:]:
-                raise ValueError(
-                    f"{name} has shape {value.shape}; the file stores shape "
-                    f"{dataset.shape[1:]}"
-                )
-            if value.dtype != dataset.dtype:
-                raise ValueError(
-                    f"{name} has type {value.dtype}; the file stores {dataset.dtype}"
-                )
-            values[name] = value
         n = _complete(f, list(group))
-        if n and step <= f["step"][n - 1]:
-            raise ValueError(
-                f"step {step} is not after the last stored step {int(f['step'][n - 1])}"
-            )
         # Grow every dataset to n + 1 and write entry n: the fields and the step,
         # then, once they are written out, the time, which completes the snapshot. An
         # append that did not finish leaves datasets of unequal length or a time of
         # NaN; _complete leaves such a snapshot out, and this append writes over it.
-        for name, value in values.items():
-            group[name].resize(n + 1, axis=0)
-            group[name][n] = value
+        for name, dataset in group.items():
+            dataset.resize(n + 1, axis=0)
+            dataset[n] = np.asarray(state[name])
         f["step"].resize(n + 1, axis=0)
         f["step"][n] = step
         f.flush()
@@ -320,16 +260,8 @@ def _indices(snapshots: Snapshots, n: int) -> np.ndarray:
         return np.arange(n)
     if isinstance(snapshots, slice):
         return np.arange(n)[snapshots]
-    if isinstance(snapshots, str | bytes):
-        raise TypeError(
-            "snapshots must be an integer, a slice or a sequence of integers, not "
-            f"{snapshots!r}"
-        )
-    if isinstance(snapshots, np.ndarray) and snapshots.ndim == 0:
-        return np.array([snapshot_number(snapshots.item(), n)], dtype=np.int64)
-    if isinstance(snapshots, Sequence | np.ndarray):
-        return np.array([snapshot_number(i, n) for i in snapshots], dtype=np.int64)
-    return np.array([snapshot_number(snapshots, n)], dtype=np.int64)
+    several = snapshots if isinstance(snapshots, Sequence | np.ndarray) else [snapshots]
+    return np.array([snapshot_number(i, n) for i in several], dtype=np.int64)
 
 
 def _spec(name: str, dataset: h5py.Dataset) -> FieldSpec:
@@ -339,7 +271,7 @@ def _spec(name: str, dataset: h5py.Dataset) -> FieldSpec:
         name,
         (p1, p2, p3),
         str(dataset.attrs["unit"]),
-        str(dataset.attrs.get("symbol", "")),
+        str(dataset.attrs["symbol"]),
     )
 
 
@@ -396,8 +328,6 @@ def read(
         If a requested snapshot does not exist.
     """
     path = Path(run_dir) / FILE_NAME
-    if not path.is_file():
-        raise FileNotFoundError(f"{str(path)!r} does not exist")
     with _open(path, "r") as f:
         if "format_version" not in f.attrs:
             raise ValueError(
@@ -420,7 +350,6 @@ def read(
                 key: float(value)
                 for key, value in f.attrs.items()
                 if key not in _FIXED_ATTRIBUTES
-                and isinstance(value, int | float | np.integer | np.floating)
             },
             x1=x1,
             x2=x2,

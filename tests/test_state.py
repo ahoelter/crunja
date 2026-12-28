@@ -36,12 +36,6 @@ def test_state_is_a_pytree_with_one_leaf_per_field(precision):
     assert all(a.dtype == grid.dtype for a in shifted.values())
 
 
-def test_zeros_state_refuses_duplicate_names():
-    grid = make_grid(GEOMETRY, np.dtype(np.float32))
-    with pytest.raises(ValueError, match="more than once: pressure, velocity_1$"):
-        zeros_state(grid, (*FIELDS, FIELDS[1], FIELDS[0], FIELDS[1]))
-
-
 def test_zeros_state_without_fields():
     assert zeros_state(make_grid(GEOMETRY, np.dtype(np.float32)), ()) == {}
 
@@ -62,8 +56,6 @@ def test_field_spec_position_is_stored_as_floats():
 @pytest.mark.parametrize(
     ("name", "position", "unit"),
     [
-        ("", (0.0, 0.0, 0.0), "Pa"),
-        (None, (0.0, 0.0, 0.0), "Pa"),
         ("pressure", (0.0, 0.0), "Pa"),
         ("pressure", (0.0, 1.0, 0.0), "Pa"),
         ("pressure", (-0.5, 0.0, 0.0), "Pa"),

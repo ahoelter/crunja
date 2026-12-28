@@ -49,7 +49,6 @@ import jax.numpy as jnp
 from jax import lax
 
 from crunja import registry
-from crunja._checks import as_float
 from crunja.case import load_case
 from crunja.equations import EquationSet
 from crunja.geometry import Grid, make_grid
@@ -138,23 +137,14 @@ def _lookup(blocks: Mapping[str, Any], kind: str, name: str | None) -> Any:
     """Return the block passed to ``build`` or the one the settings name."""
     if kind in blocks:
         if blocks[kind] is None:
-            hint = (
-                "; for a run without a filter leave out the [filter] section"
-                if kind == "filter"
-                else ""
-            )
             raise TypeError(
-                f"build() got None for the block {kind!r}; pass the block itself{hint}"
+                f"build() got None for the block {kind!r}; pass the block itself; "
+                "for a run without a filter leave out the [filter] section"
             )
         return blocks[kind]
     try:
         return registry.get(kind, name)  # type: ignore[arg-type]
     except registry.UnknownBlockError as err:
-        if name is not None and name.startswith(_DIRECT):
-            raise SettingsError(
-                f"{_KEYS[kind]}: the block of this run was {name}; pass it as "
-                f"{kind}=... again"
-            ) from err
         raise SettingsError(f"{_KEYS[kind]}: {err}") from err
 
 
@@ -244,19 +234,6 @@ def _checked_state(state: Any, equations: EquationSet, grid: Grid) -> State:
     return {name: jnp.asarray(state[name]) for name in names}
 
 
-def _stated_number(block: Any, name: str, kind: str) -> float | None:
-    """Return a number that a block states about its scheme, None if it does not."""
-    stated = getattr(block, name, None)
-    if stated is None:
-        return None
-    number = as_float(stated)
-    if number is None or number <= 0:
-        raise ValueError(
-            f"the {name} of the {kind} must be a finite number > 0, not {stated!r}"
-        )
-    return number
-
-
 def _time_step(
     settings: Settings, grid: Grid, s_max: float, diff_block: Any, time_block: Any
 ) -> tuple[float, float]:
@@ -272,22 +249,15 @@ def _time_step(
     )  # dt = cfl · min(dx) / s_max
     cfl = s_max * dt / dx_min
 
-    sigma = _stated_number(time_block, "imaginary_stability_limit", "time stepper")
-    kappa = _stated_number(diff_block, "max_modified_wavenumber", "derivative")
+    sigma = getattr(time_block, "imaginary_stability_limit", None)
+    kappa = getattr(diff_block, "max_modified_wavenumber", None)
     if sigma is None or kappa is None:
-        missing = " and ".join(
-            text
-            for text, found in (
-                ("the time stepper states no imaginary_stability_limit", sigma),
-                ("the derivative states no max_modified_wavenumber", kappa),
-            )
-            if found is None
-        )
         logger.info(
-            "CFL number %.4g (dt = %.6g s); its stability is not checked: %s",
+            "CFL number %.4g (dt = %.6g s); its stability is not checked: that needs "
+            "imaginary_stability_limit of the time stepper and max_modified_wavenumber "
+            "of the derivative",
             cfl,
             dt,
-            missing,
         )
         return dt, cfl
 
@@ -355,7 +325,6 @@ def _make_step(
         return stepper(rhs, state, params, t, dt)
 
     def step(state: State, params: Params, n: jax.Array) -> State:
-        n = jnp.asarray(n)
         state = stepper_call(state, params, n)
         if filtered:
             # Finish the time step before the filter reads it. Otherwise, on a CPU, XLA
@@ -380,31 +349,6 @@ def _make_step(
         return state
 
     return step, stepper_call
-
-
-def _check_step(step: Step, state: State, params: Params) -> None:
-    """Refuse a step that does not return the fields as it got them.
-
-    The time loop needs the same names, shapes and types after every step; a time
-    stepper or filter that changes them would fail inside the compiled loop with a
-    message that does not name the cause.
-    """
-    # eval_shape finds the shapes and types of the result without computing it.
-    after = jax.eval_shape(step, state, params, jnp.asarray(1, jnp.int32))
-    if not isinstance(after, Mapping) or set(after) != set(state):
-        got = sorted(after) if isinstance(after, Mapping) else type(after).__name__
-        raise ValueError(
-            f"one step must return the fields {', '.join(sorted(state))}; the time "
-            f"stepper or the filter returned {got}"
-        )
-    for name, before in state.items():
-        if after[name].shape != before.shape or after[name].dtype != before.dtype:
-            raise ValueError(
-                f"one step must keep the shape and type of every field; {name} has "
-                f"shape {before.shape} and type {before.dtype} before the step, "
-                f"{after[name].shape} and {after[name].dtype} after it; check the "
-                "time stepper and the filter"
-            )
 
 
 def build(
@@ -445,11 +389,8 @@ def build(
         :class:`crunja.equations.EquationSet`.
     ValueError
         If the initial condition does not return the fields of the equations as
-        arrays of the grid's shape and type, if one step does not keep the names,
-        shapes and types of the fields, if a block states a stability limit or
-        a modified wavenumber that is not a finite number > 0, or if a block asks for
-        one option with two different defaults or for ``name`` (a filter also for
-        ``every``), which is not an option.
+        arrays of the grid's shape and type, if the largest signal speed is not a finite
+        number > 0, or if a block asks for one option with two different defaults.
     RuntimeError
         If a file of the case folder ends Python, for example with ``sys.exit()``.
 
@@ -470,6 +411,9 @@ def build(
     only checked if the time stepper states its ``imaginary_stability_limit`` and the
     derivative its ``max_modified_wavenumber``. It is the limit of the unfiltered
     scheme in a periodic box for the signal speed of the initial state.
+
+    A step must keep the names, shapes and types of the fields. JAX checks this when the
+    loop over the steps is compiled, and its error names the field.
     """
     unknown = sorted(set(blocks) - set(_KEYS))
     if unknown:
@@ -495,11 +439,8 @@ def build(
 
     equations = _lookup(blocks, "equations", settings.equations.name)
     if not isinstance(equations, EquationSet):
-        got = f"is not an EquationSet, but {type(equations).__name__}"
-        if "equations" in blocks:
-            raise TypeError(f"the block passed to build() as 'equations' {got}")
-        raise SettingsError(
-            f"equations.name: the block {settings.equations.name!r} {got}"
+        raise TypeError(
+            f"equations must be an EquationSet, not {type(equations).__name__}"
         )
     # No set of equations takes options yet, so every given one is left over.
     options = RecordedOptions(settings.equations.options, "equations")
@@ -518,9 +459,7 @@ def build(
     if settings.filter is not None or "filter" in blocks:
         spec = settings.filter
         make_filter = _lookup(blocks, "filter", None if spec is None else spec.name)
-        filter_options = RecordedOptions(
-            {} if spec is None else spec.options, "filter", ("name", "every")
-        )
+        filter_options = RecordedOptions({} if spec is None else spec.options, "filter")
         filter_ = make_filter(filter_options, grid, fill_edge)
 
     params = equations.make_params(settings.material, grid)
@@ -541,12 +480,12 @@ def build(
     step, stepper_call = _make_step(
         stepper, rhs, filter_, settings.filter_every, grid, dt
     )
-    _check_step(step, state, params)
     if filter_options is not None:
-        # A filter may read an option as late as when the step is called; _check_step
-        # has traced the step by now.
+        # A filter may read an option as late as when the step is called, so the step is
+        # traced once: eval_shape finds the shapes and types of the result without
+        # computing it.
+        jax.eval_shape(step, state, params, jnp.asarray(1, jnp.int32))
         _check_options(filter_options, "filter", names["filter"])
-        filter_options.close()
         used["filter"] = filter_options.used
     return Simulation(
         settings=_complete_settings(settings, names, used),

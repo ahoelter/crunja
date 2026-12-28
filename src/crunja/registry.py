@@ -21,8 +21,7 @@ functions that make an operator for a grid:
 - ``io``: an :class:`crunja.io.OutputFormat`
 """
 
-import contextlib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -46,7 +45,7 @@ class UnknownBlockError(KeyError):
 
     def __str__(self) -> str:
         """Return the message without the quotes that KeyError adds."""
-        return str(self.args[0]) if len(self.args) == 1 else super().__str__()
+        return str(self.args[0])
 
 
 def _check_kind(kind: str) -> None:
@@ -75,9 +74,8 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     Raises
     ------
     ValueError
-        If `kind` is not one of :data:`KINDS`, if `name` is not a non-empty
-        string, or if a block of this kind is already registered under `name`
-        and `overwrite` is False.
+        If `kind` is not one of :data:`KINDS`, or if a block of this kind is already
+        registered under `name` and `overwrite` is False.
 
     Notes
     -----
@@ -91,8 +89,6 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     ... def my_pulse(grid, equations, params, options): ...
     """
     _check_kind(kind)
-    if not isinstance(name, str) or not name:
-        raise ValueError(f"a block name must be a non-empty string, not {name!r}")
 
     def decorator(block: T) -> T:
         if name in _REGISTRY[kind] and not overwrite:
@@ -104,17 +100,6 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
         return block
 
     return decorator
-
-
-@contextlib.contextmanager
-def unchanged_on_error() -> Iterator[None]:
-    """Undo all registrations made in a ``with`` block if it ends with an error."""
-    before = {kind: dict(blocks) for kind, blocks in _REGISTRY.items()}
-    try:
-        yield
-    except BaseException:
-        _REGISTRY.update(before)
-        raise
 
 
 def get(kind: str, name: str) -> Any:
@@ -134,14 +119,11 @@ def get(kind: str, name: str) -> Any:
 
     Raises
     ------
-    ValueError
-        If `kind` is not one of :data:`KINDS`.
     UnknownBlockError
-        If no block of this kind is registered under `name`, also when `name` is
-        not a string; the message lists the available names.
+        If no block of this kind is registered under `name`; the message lists the
+        available names.
     """
-    _check_kind(kind)
-    if not isinstance(name, str) or name not in _REGISTRY[kind]:
+    if name not in _REGISTRY[kind]:
         names = ", ".join(available(kind)) or "none"
         raise UnknownBlockError(f"no {kind} block named {name!r}; available: {names}")
     return _REGISTRY[kind][name]

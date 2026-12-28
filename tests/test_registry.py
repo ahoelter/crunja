@@ -62,14 +62,9 @@ def test_available_is_sorted():
     assert available("diff") == ("a", "b", "c")
 
 
-@pytest.mark.parametrize(
-    "lookup",
-    [lambda: get("stencil", "x"), lambda: available("stencil")],
-    ids=["get", "available"],
-)
-def test_lookup_of_unknown_kind(lookup):
+def test_lookup_of_unknown_kind():
     with pytest.raises(ValueError, match="kind"):
-        lookup()
+        available("stencil")
 
 
 def test_same_name_in_two_kinds():
@@ -78,18 +73,8 @@ def test_same_name_in_two_kinds():
     assert get("diff", "o2")() == "diff" and get("filter", "o2")() == "filter"
 
 
-@pytest.mark.parametrize("name", [3, "", None])
-def test_register_refuses_invalid_names(name):
-    with pytest.raises(ValueError, match="non-empty string"):
-        register("diff", name)
-
-
-@pytest.mark.parametrize("name", [["explicit_o6"], 6, None])
+@pytest.mark.parametrize("name", [6, None])
 def test_get_treats_non_string_name_as_unknown(name):
     register("diff", "explicit_o6")(lambda: 1)
     with pytest.raises(UnknownBlockError, match="available: explicit_o6"):
         get("diff", name)
-
-
-def test_unknown_block_error_without_message():
-    assert str(UnknownBlockError()) == ""

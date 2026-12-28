@@ -151,9 +151,9 @@ def test_box_far_from_the_origin(case):
     ("every", "text"),
     [
         (1, "every step"),
-        (10, "every 10 steps"),
+        (10, "every = [10, 10, 10]"),
         ([1, 2, 0], "every = [1, 2, 0]"),
-        (0, "never applied (every = 0)"),
+        (0, "every = [0, 0, 0]"),
     ],
 )
 def test_filter_interval(case, every, text):
@@ -198,21 +198,6 @@ def test_new_option_of_a_known_section_appears(case):
         assert "new_key = [1, a]" in entries(line), section
 
 
-def test_unknown_section_appears(case):
-    objects = {"name": "stl", "file": "head.stl", "center": [0.5, 0.5, 0.5]}
-    line = described(with_stored(build(case), objects=objects))["objects"]
-    assert entries(line) == ["stl", "file = head.stl", "center = [0.5, 0.5, 0.5]"]
-
-
-def test_section_that_is_a_list_of_tables_appears(case):
-    sim = build(case)
-    tables = ({"name": "a", "file": "x"}, {"name": "b", "file": "y"})
-    stored = {**sim.settings.resolved, "objects": tables}
-    settings = dataclasses.replace(sim.settings, resolved=stored)
-    line = described(sim._replace(settings=settings))["objects"]
-    assert line == "[{name = a, file = x}, {name = b, file = y}]"
-
-
 def test_options_of_an_own_block_appear(case):
     def silence(grid, equations, params, options):
         options.get("level", 3)
@@ -249,8 +234,8 @@ def test_blocks_passed_directly_appear(case):
     ],
 )
 def test_values_are_shown_on_one_line(case, value, text):
-    sim = with_stored(build(case), objects={"name": "stl", "key": value})
-    assert described(sim)["objects"] == f"stl, key = {text}"
+    sim = with_stored(build(case), initial_condition={"key": value})
+    assert described(sim)["initial_condition"].endswith(f", key = {text}")
 
 
 @pytest.mark.parametrize("example", ["gauss_pulse_periodic", "two_pulses_periodic"])

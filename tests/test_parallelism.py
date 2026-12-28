@@ -93,10 +93,8 @@ def test_accepts_numpy_integers():
 def test_invalid_arguments_fail_when_traced():
     fill = make_fill_edge(grid_of((5, 4, 3)))
     f = jnp.zeros((5, 4, 3), dtype=jnp.float32)
-    with pytest.raises(ValueError, match="from 0 to 5, not 6"):
+    with pytest.raises(ValueError, match="wider than the axis: 6 > 5"):
         jax.jit(lambda f: fill(f, 0, 6))(f)
-    with pytest.raises(ValueError, match="width"):
-        jax.jit(lambda f, w: fill(f, 0, w))(f, 2)
 
 
 def test_minimum_grid_passes_check_and_fill():
@@ -110,27 +108,20 @@ def test_is_registered_as_single():
     assert registry.get("parallelism", "single") is make_fill_edge
 
 
-@pytest.mark.parametrize(
-    ("axis", "width", "shape", "match"),
-    [
-        (3, 1, (5, 4, 3), "axis"),
-        (-1, 1, (5, 4, 3), "axis"),
-        (True, 1, (5, 4, 3), "axis"),
-        (1.0, 1, (5, 4, 3), "axis"),
-        (0, -1, (5, 4, 3), "width"),
-        (0, 1.0, (5, 4, 3), "width"),
-        (0, True, (5, 4, 3), "width"),
-        (2, 4, (5, 4, 3), "from 0 to 3, not 4"),
-        (0, 1, (4, 4, 3), "5 points"),
-        (0, 1, (5, 4), "shape"),
-        (0, 1, (5, 4, 3, 2), "shape"),
-    ],
-)
-def test_fill_refuses_invalid_arguments(axis, width, shape, match):
+def test_fill_refuses_a_width_beyond_the_axis():
     fill = make_fill_edge(grid_of((5, 4, 3)))
-    with pytest.raises(ValueError, match=match) as err:
-        fill(jnp.zeros(shape, dtype=jnp.float32), axis, width)
-    assert type(err.value) is ValueError
+    f = jnp.zeros((5, 4, 3), dtype=jnp.float32)
+    fill(f, 2, 3)  # as wide as the axis is fine
+    with pytest.raises(ValueError, match="wider than the axis: 4 > 3"):
+        fill(f, 2, 4)
+
+
+def test_fill_refuses_a_field_that_does_not_fit_the_axis():
+    # Such as a field that already has its edge layer along this axis.
+    fill = make_fill_edge(grid_of((5, 4, 3)))
+    f = jnp.zeros((5, 4, 3), dtype=jnp.float32)
+    with pytest.raises(ValueError, match="7 points along axis 0, the grid 5"):
+        fill(fill(f, 0, 1), 0, 1)
 
 
 def test_grid_too_small_is_a_clear_error():
@@ -172,10 +163,3 @@ def test_check_width_accepts_enough_points(n, width):
 def test_check_width_skips_inactive_axes(n):
     # An axis with one grid point has no stencil and no filter, so it needs no layer.
     check_width(grid_of(n), 3)
-
-
-@pytest.mark.parametrize("width", [-1, 1.0, True, None])
-def test_check_width_refuses_invalid_width(width):
-    with pytest.raises(ValueError, match="width") as err:
-        check_width(grid_of((16, 16, 16)), width)
-    assert type(err.value) is ValueError  # a mistake in the code, not in the settings

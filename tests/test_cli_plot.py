@@ -130,21 +130,12 @@ def test_no_figure_is_left_open(results, options):
 
 @pytest.mark.parametrize(
     ("output", "saved"),
-    [("out", "out.png"), ("out.", "out.png"), ("a.b.pdf", "a.b.pdf")],
+    [("out", "out.png"), ("out.", "out.png"), ("a.b.pdf", "a.b.pdf"), ("a/", "a.png")],
 )
 def test_saved_line_names_the_file_written(results, capsys, output, saved):
     assert main(["plot_slice", str(results), "-o", output]) == 0
     assert capsys.readouterr().out == f"saved: {saved}\n"
     assert [p.name for p in Path().iterdir()] == [saved]
-
-
-@pytest.mark.parametrize("output", ["", "folder"])
-def test_output_that_is_no_file_name(results, capsys, output):
-    Path("folder").mkdir()
-    assert main(["plot_slice", str(results), "-o", output]) == 2
-    err = capsys.readouterr().err
-    assert err.startswith("error: ") and err.count("\n") == 1
-    assert [p.name for p in Path().iterdir()] == ["folder"]
 
 
 def test_backend_of_matplotlib_is_not_used(results, monkeypatch):
@@ -185,7 +176,6 @@ def test_font_size_without_latex(results, capsys):
         (["--snapshot", "-4"], "error: snapshot -4 does not exist; the run has 3 "),
         (["--at", "2.0"], "error: at = 2.0 lies outside the box"),
         (["--vmax", "0"], "error: vmax must be a finite number > 0"),
-        (["--cmap", "no_such_map"], "error: no colour map named 'no_such_map'"),
     ],
 )
 def test_wrong_options_give_one_line_and_exit_code_2(results, capsys, options, message):
@@ -203,19 +193,26 @@ def test_folder_without_results(capsys, folder):
     assert "cannot read" not in err  # nothing is damaged, there is nothing
 
 
+def test_unknown_colour_map(results, capsys):
+    assert main(["plot_slice", str(results), "--cmap", "no_such_map"]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("error: ") and "no_such_map" in err
+    assert list(Path().iterdir()) == []
+
+
 def test_damaged_results(capsys):
     Path("run").mkdir()
     Path("run", FILE_NAME).write_bytes(b"not HDF5")
     assert main(["plot_slice", "run"]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("error: cannot read the results in 'run': ")
+    assert err.startswith("error: ")
     assert err.count("\n") == 1
 
 
 def test_picture_that_cannot_be_saved(results, capsys):
     assert main(["plot_slice", str(results), "-o", "no/such/folder/p.png"]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("error: cannot save the picture 'no/such/folder/p.png': ")
+    assert err.startswith("error: ") and "no/such/folder/p.png" in err
     assert err.count("\n") == 1
 
 

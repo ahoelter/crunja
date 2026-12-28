@@ -28,11 +28,8 @@ References
    derivatives of the neighbouring points (alpha = beta = 0).
 """
 
-import math
-
 import jax
 import jax.numpy as jnp
-import numpy as np
 from jax import lax
 
 from crunja.diff.base import Diff
@@ -49,6 +46,13 @@ _WEIGHTS: dict[int, tuple[tuple[int, ...], int]] = {
     4: ((8, -1), 12),
     6: ((45, -9, 1), 60),
 }
+
+# Largest modified wavenumber of each stencil, times dx: order -> κ_max.
+# A wave exp(i k x) is differentiated to i κ(k dx) / dx times itself, with
+# κ(θ) = 2 Σ_k c_k sin(k θ); κ_max is the maximum of κ over θ in [0, π]. It bounds
+# the eigenvalues of the discrete derivative, κ_max / dx, and with them the stable time
+# step. The maximum lies where κ'(θ) = 2 Σ_k k c_k cos(k θ) = 0.
+_KAPPA_MAX = {2: 1.0, 4: 1.3722219798033597, 6: 1.5859783962656395}
 
 
 def _weights(order: int) -> tuple[tuple[int, ...], int]:
@@ -81,28 +85,6 @@ def central_coefficients(order: int) -> tuple[float, ...]:
     return tuple(w / denominator for w in weights)
 
 
-def _max_modified_wavenumber(order: int) -> float:
-    """Return the largest modified wavenumber of the stencil, times ``dx``.
-
-    A wave ``exp(i k x)`` is differentiated to ``i κ(k dx) / dx`` times itself, with
-    ``κ(θ) = 2 Σ_k c_k sin(k θ)``; this is the maximum of ``κ`` over ``θ`` in
-    ``[0, π]``. It bounds the eigenvalues of the discrete derivative, ``κ_max / dx``,
-    and with them the stable time step.
-    """
-    c = central_coefficients(order)
-    # The maximum lies where κ'(θ) = 2 Σ_k k c_k cos(k θ) = 0. With x = cos θ, cos(k θ)
-    # is the Chebyshev polynomial T_k(x), so the candidates are the roots x of
-    # Σ_k k c_k T_k(x); the factor 2 does not move them.
-    series = np.polynomial.chebyshev.Chebyshev(
-        [0.0, *(k * ck for k, ck in enumerate(c, 1))]
-    )
-    roots = [x.real for x in series.roots() if abs(x.imag) < 1e-12 and abs(x.real) <= 1]
-    return max(
-        2 * sum(ck * math.sin(k * math.acos(x)) for k, ck in enumerate(c, 1))
-        for x in roots
-    )
-
-
 def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
     weights, denominator = _weights(order)
     width = len(weights)
@@ -128,7 +110,7 @@ def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
 
 
 def _docstring(order: int) -> str:
-    kappa = _max_modified_wavenumber(order)
+    kappa = _KAPPA_MAX[order]
     return f"""Make the explicit central derivative of order {order}.
 
     Parameters
@@ -179,5 +161,5 @@ def make_diff_o6(grid: Grid, fill_edge: FillEdge) -> Diff:  # noqa: D103
 # The three functions differ only in the order, so their docstrings are made here.
 for _order, _make in ((2, make_diff_o2), (4, make_diff_o4), (6, make_diff_o6)):
     _make.__doc__ = _docstring(_order)
-    _make.max_modified_wavenumber = _max_modified_wavenumber(_order)  # type: ignore[attr-defined]
+    _make.max_modified_wavenumber = _KAPPA_MAX[_order]  # type: ignore[attr-defined]
 del _order, _make

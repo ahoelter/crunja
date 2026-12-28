@@ -73,11 +73,7 @@ def _material(table: dict[str, Any]) -> list[str]:
 
 def _filter_interval(every: Sequence[int]) -> str:
     """Return how often the filter acts; ``every`` holds one interval per direction."""
-    if len(set(every)) > 1:
-        return f"every = {_text(every)}"
-    if every[0] == 0:
-        return "never applied (every = 0)"
-    return "every step" if every[0] == 1 else f"every {every[0]} steps"
+    return "every step" if set(every) == {1} else f"every = {_text(every)}"
 
 
 def _time(sim: Simulation, table: dict[str, Any]) -> list[str]:
@@ -97,8 +93,6 @@ def _io(table: dict[str, Any]) -> list[str]:
 
 def _line(sim: Simulation, section: str, stored: Any) -> str:
     """Return the line of one section: its block, derived values, then the options."""
-    if not isinstance(stored, Mapping):  # such as a list of tables
-        return f"{section}: {_text(stored)}"
     table = dict(stored)  # what is written is taken out; the rest follows at the end
     parts = [_text(table.pop("name"))] if "name" in table else []
     if section == "case":
@@ -140,10 +134,8 @@ def describe(sim: Simulation) -> str:
         than ten values is cut to its first ones.
     """
     stored = sim.settings.resolved
-    # Sections not named in SECTIONS follow at the end.
-    later = [section for section in stored if section not in SECTIONS]
     lines = []
-    for section in (*SECTIONS, *later):
+    for section in SECTIONS:
         if section in stored:
             lines.append(_line(sim, section, stored[section]))
         elif section == "filter":
