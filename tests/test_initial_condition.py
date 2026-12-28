@@ -167,15 +167,12 @@ def test_no_warning_when_the_pulse_fits():
         ({"gauss_width": True}, r"^initial_condition\.gauss_width: "),
         ({"amplitude": float("inf")}, r"^initial_condition\.amplitude: "),
         ({"amplitude": "10"}, r"^initial_condition\.amplitude: "),
-        ({"amplitude": 10**400}, r"^initial_condition\.amplitude: "),
         ({"gauss_width": float("nan")}, r"^initial_condition\.gauss_width: "),
         ({"gauss_width": float("inf")}, r"^initial_condition\.gauss_width: "),
         ({"center": [0.5, 0.5, float("inf")]}, r"^initial_condition\.center: "),
         ({"center": [0.5, True, 0.5]}, r"^initial_condition\.center: "),
-        ({"center": [10**400, 0.5, 0.5]}, r"^initial_condition\.center: "),
         ({"center": bytearray(b"abc")}, r"^initial_condition\.center: "),
         ({"center": [0.5, 0.5, 1.01]}, r"^initial_condition\.center: .*x3"),
-        ({"amplitude": 1e300}, r"^initial_condition\.amplitude: .*not finite"),
     ],
 )
 def test_errors(options, match):
@@ -194,12 +191,6 @@ def test_negative_amplitude_gives_the_mirrored_pulse():
 def test_amplitude_zero_gives_a_field_at_rest():
     state = quiet(grid_of((32, 32, 32)), options={"amplitude": 0})
     assert not np.any(state["pressure"])
-
-
-@pytest.mark.parametrize("amplitude", [1e39, -1e39])
-def test_amplitude_beyond_the_range_of_single_precision(amplitude):
-    with pytest.raises(SettingsError, match=r"^initial_condition\.amplitude.*float32"):
-        quiet(grid_of((32, 32, 32), np.float32), options={"amplitude": amplitude})
 
 
 def test_needs_a_pressure_field():
@@ -227,11 +218,6 @@ def test_pulse_in_1d():
     p = np.asarray(quiet(grid, options={"gauss_width": 4})["pressure"])
     assert p[32, 0, 0] == pytest.approx(10.0, rel=1e-6)
     assert p[36, 0, 0] == pytest.approx(10.0 / math.e, rel=1e-6)
-
-
-def test_no_active_axis_is_an_error():
-    with pytest.raises(SettingsError, match=r"^geometry\.n: "):
-        quiet(grid_of((1, 1, 1)))
 
 
 def test_follows_the_position_of_the_pressure_field():

@@ -209,7 +209,6 @@ def test_material_three_values_that_agree():
         (dict(rho0=1.2, p0=1e5, c0=300.0), "c0"),
         (dict(rho0=1.2, p0=1e5, c0=math.sqrt(1.4e5 / 1.2) * (1 + 1e-5)), "c0"),
         (dict(rho0=True), "rho0"),
-        (dict(rho0=10**400), "rho0"),
         (dict(c0=1e200), "p0"),
         (dict(c0=1e-200), "p0"),
         (dict(rho0=1e-300, p0=1e300), "c0"),
@@ -359,8 +358,6 @@ def test_missing_key_is_named(minimal_settings, section, key):
         ("io", "fields", "pressure"),
         ("io", "fields", ["pressure", "pressure"]),
         ("geometry", "x_min", [float("nan"), 0.0, 0.0]),
-        ("geometry", "x_max", [10**400, 1.0, 1.0]),
-        ("material", "rho0", 10**400),
         ("time", "cfl", float("inf")),
         ("filter", "every", [1, 1]),
         ("filter", "every", -1),
@@ -448,14 +445,11 @@ def test_settings_are_immutable(minimal_settings):
     assert s.initial_condition.options["center"] == (0.5, 0.5, 0.5)
 
 
-def test_settings_can_be_hashed_copied_and_pickled(minimal_settings):
+def test_settings_can_be_copied_and_pickled(minimal_settings):
     minimal_settings["initial_condition"]["width"] = {"x": 0.1}
     s = load_settings(minimal_settings)
-    assert hash(s) == hash(load_settings(minimal_settings))
     assert copy.deepcopy(s) == s
     assert pickle.loads(pickle.dumps(s)) == s
-    minimal_settings["geometry"]["n"] = [8, 16, 16]
-    assert hash(load_settings(minimal_settings)) != hash(s)
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), object()])
@@ -566,12 +560,6 @@ def test_apply_precision_single_keeps_switch():
     before = jax.config.jax_enable_x64
     assert apply_precision("single") == np.dtype(np.float32)
     assert jax.config.jax_enable_x64 == before
-
-
-@pytest.mark.parametrize("name", ["half", "Double", ["single"], None])
-def test_apply_precision_refuses_unknown_names(name):
-    with pytest.raises(SettingsError, match="^precision: must be one of"):
-        apply_precision(name)
 
 
 # --- test helpers

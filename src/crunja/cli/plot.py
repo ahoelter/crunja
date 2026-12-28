@@ -11,7 +11,7 @@ import argparse
 import contextlib
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from crunja.cli.base import error
 from crunja.io import read
@@ -74,9 +74,6 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
     if arguments.font_size is not None and not arguments.latex:
         error("--font-size needs --latex")
         return 2
-    output = _output(arguments.output)
-    if output is None:
-        return 2
     try:
         _pyplot()  # says how to install matplotlib if it is missing
     except ImportError as err:
@@ -85,20 +82,16 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
     import matplotlib
     from matplotlib.figure import Figure
 
-    if arguments.cmap not in matplotlib.colormaps:
-        error(f"no colour map named {arguments.cmap!r}")
-        return 2
     try:
         # The number of the snapshot, from 0, for the name of the picture.
-        try:
-            n = len(read(arguments.results, fields=[]).time)
-        except OSError as err:
-            if isinstance(err, FileNotFoundError):
-                raise
-            error(f"cannot read the results in {arguments.results!r}: {err}")
-            return 2
+        n = len(read(arguments.results, fields=[]).time)
         snapshot = snapshot_number(arguments.snapshot, n)
-        name = output or f"{arguments.field}_{snapshot}.png"
+        name = arguments.output or f"{arguments.field}_{snapshot}.png"
+        # matplotlib adds .png to a name without an ending; it is added here, so that
+        # the command names the file it writes. A dot alone is no ending; Python 3.14
+        # counts it as a suffix, earlier ones do not.
+        if Path(name).suffix in ("", "."):
+            name = name.rstrip("./") + ".png"
         with _latex(arguments, matplotlib):
             # A figure of its own, not one of pyplot: no window system is needed,
             # and nothing is left behind when the command is called from Python.
@@ -113,39 +106,18 @@ def _plot_slice(arguments: argparse.Namespace) -> int:
                 cmap=arguments.cmap,
                 ax=figure.subplots(),
             )
-            try:
-                # Cut to what is drawn, with a narrow margin.
-                figure.savefig(
-                    name, dpi=arguments.dpi, bbox_inches="tight", pad_inches=0.01
-                )
-            except OSError as err:
-                error(f"cannot save the picture {name!r}: {err.strerror or err}")
-                return 2
+            # Cut to what is drawn, with a narrow margin.
+            figure.savefig(
+                name, dpi=arguments.dpi, bbox_inches="tight", pad_inches=0.01
+            )
     except KeyError as err:
         error(err.args[0])
         return 2
-    except (FileNotFoundError, IndexError, ValueError) as err:
+    except (OSError, IndexError, ValueError) as err:
         error(err)
         return 2
     print(f"saved: {name}", flush=True)
     return 0
-
-
-def _output(output: str | None) -> str | None | Literal[""]:
-    """Return the file of the picture with its ending, ``""`` for the default.
-
-    matplotlib adds ``.png`` to a name without an ending; it is added here, so that the
-    command names the file it writes. None if the name is not that of a file.
-    """
-    if output is None:
-        return ""
-    if not output or Path(output).is_dir():
-        error(f"-o must name a file, not {output!r}")
-        return None
-    # A dot alone is no ending; Python 3.14 counts it as a suffix, earlier ones do not.
-    if Path(output).suffix in ("", "."):
-        output = output.rstrip(".") + ".png"
-    return output
 
 
 @contextlib.contextmanager

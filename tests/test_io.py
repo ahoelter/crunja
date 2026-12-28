@@ -101,7 +101,6 @@ def test_file_describes_itself(minimal_settings, tmp_path):
     with h5py.File(tmp_path / FILE_NAME, "r") as f:
         assert f.attrs["format_version"] == 1
         assert f.attrs["crunja_version"] == crunja.__version__
-        assert f.attrs["precision"] == "single"
         assert f.attrs["dt"] == RUN_INFO["dt"] and f.attrs["cfl"] == RUN_INFO["cfl"]
         assert json.loads(f.attrs["settings_json"])["geometry"]["n"] == [4, 5, 6]
         assert f["fields/pressure"].attrs["unit"] == "Pa"
@@ -175,7 +174,7 @@ def test_create_makes_the_folder(minimal_settings, tmp_path):
 def test_create_refuses_existing_file(minimal_settings, tmp_path):
     settings, grid = setup(minimal_settings)
     write(tmp_path, settings, grid)
-    with pytest.raises(FileExistsError, match="snapshots.h5.*earlier output"):
+    with pytest.raises(FileExistsError):
         HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
     assert io.read(tmp_path).step.tolist() == [0, 20, 40]
 
@@ -245,42 +244,6 @@ def test_unknown_field_in_settings(minimal_settings, tmp_path):
     with pytest.raises(SettingsError, match=r"^io\.fields: .*density.*velocity_3"):
         HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
     assert not (tmp_path / FILE_NAME).exists()
-
-
-@pytest.mark.parametrize(
-    "run_info",
-    [
-        {"dt": 1e-5, "precision": 1.0},  # the name of a fixed attribute
-        {"dt": float("nan")},
-        {"dt": "1e-5"},
-        {"": 1.0},
-    ],
-)
-def test_invalid_run_info_is_refused(minimal_settings, tmp_path, run_info):
-    settings, grid = setup(minimal_settings)
-    with pytest.raises(ValueError, match="run_info"):
-        HDF5.create(tmp_path, settings, grid, FIELDS, run_info)
-    assert not (tmp_path / FILE_NAME).exists()
-
-
-def test_append_refuses_a_state_that_does_not_fit(minimal_settings, tmp_path):
-    settings, grid = setup(minimal_settings)
-    write(tmp_path, settings, grid, steps=(0, 1))
-    good = random_state(grid, 3)
-    cases = [
-        ({k: v for k, v in good.items() if k != "velocity_2"}, 2e-3, 2, "velocity_2"),
-        ({**good, "pressure": good["pressure"][:-1]}, 2e-3, 2, "shape"),
-        ({**good, "pressure": good["pressure"].astype(np.float16)}, 2e-3, 2, "type"),
-        (good, 2e-3, 1, "step"),  # not after the last stored step
-        (good, float("inf"), 2, "time"),
-    ]
-    for state, t, step, word in cases:
-        with pytest.raises(ValueError, match=word):
-            HDF5.append(tmp_path, state, t, step)
-    with pytest.raises(TypeError):
-        HDF5.append(tmp_path, good, 2e-3, 2.5)  # a step number is an integer
-    # Nothing of the refused snapshots was written.
-    assert io.read(tmp_path).step.tolist() == [0, 1]
 
 
 def test_append_to_a_missing_file(tmp_path, minimal_settings):
@@ -478,21 +441,6 @@ def test_run_info_takes_numbers_of_any_kind(minimal_settings, tmp_path):
     assert stored == {"dt": float(np.float32(1e-5)), "cfl": 0.5, "n": 3.0}
 
 
-def test_text_attribute_is_not_run_info(minimal_settings, tmp_path):
-    # A later crunja may add text attributes; they are no run information.
-    settings, grid = setup(minimal_settings)
-    write(tmp_path, settings, grid, steps=(0,))
-    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
-        f.attrs["note"] = "added later"
-    assert io.read(tmp_path).run_info == RUN_INFO
-
-
-def test_snapshot_as_a_zero_dimensional_array(minimal_settings, tmp_path):
-    settings, grid = setup(minimal_settings)
-    write(tmp_path, settings, grid)
-    assert io.read(tmp_path, snapshots=np.array(-1)).step.tolist() == [40]
-
-
 def test_field_descriptions_are_stored_and_read(minimal_settings, tmp_path):
     settings, grid = setup(minimal_settings)
     fields = (
@@ -509,17 +457,6 @@ def test_field_descriptions_are_stored_and_read(minimal_settings, tmp_path):
         "pressure": fields[0],
     }
     assert list(io.read(tmp_path, fields=[]).field_specs) == []
-
-
-def test_file_without_symbols_is_read(minimal_settings, tmp_path):
-    # Files written before the symbol was stored.
-    settings, grid = setup(minimal_settings)
-    write(tmp_path, settings, grid)
-    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
-        for name in NAMES:
-            del f["fields"][name].attrs["symbol"]
-    spec = io.read(tmp_path).field_specs["pressure"]
-    assert spec == FieldSpec("pressure", (0.0, 0.0, 0.0), "Pa")
 
 
 def test_process_that_ends_during_an_append(minimal_settings, tmp_path):

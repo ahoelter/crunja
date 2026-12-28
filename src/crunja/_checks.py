@@ -11,8 +11,6 @@ import operator
 from collections.abc import Callable
 from typing import Any
 
-import numpy as np
-
 
 def as_integer(value: object) -> int | None:
     """Return ``value`` as a Python integer, or None if it is no integer.
@@ -20,7 +18,7 @@ def as_integer(value: object) -> int | None:
     An array with no axes that holds an integer counts, unless JAX knows its value only
     during the run.
     """
-    if isinstance(value, bool | np.bool_):
+    if isinstance(value, bool):
         return None
     try:
         return operator.index(value)  # type: ignore[arg-type]
@@ -31,14 +29,11 @@ def as_integer(value: object) -> int | None:
 def as_float(value: object) -> float | None:
     """Return ``value`` as a Python float, or None if it is no finite number.
 
-    An integer beyond the range of a float is refused, and so is every array.
+    Every array is refused.
     """
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
         return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
+    number = float(value)
     return number if math.isfinite(number) else None
 
 

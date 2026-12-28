@@ -15,12 +15,9 @@ import jax.numpy as jnp
 import numpy as np
 from numpy.typing import DTypeLike
 
-from crunja._checks import as_float, as_integer, triple
 from crunja.settings import AXES, Geometry
 
 __all__ = ["Grid", "coordinates", "make_grid"]
-
-_FLOAT_TYPES = (np.dtype(np.float32), np.dtype(np.float64))
 
 
 @dataclass(frozen=True)
@@ -31,8 +28,9 @@ class Grid:
     take it as a static argument of ``jax.jit``, a value that is a constant of the
     compiled function.
 
-    Made with :func:`make_grid`, or directly as ``Grid(n, x_min, x_max, dtype)``; the
-    entries are converted to tuples of Python numbers and checked, and ``dx`` is
+    Made with :func:`make_grid` from the settings, which have checked the entries. Made
+    directly, as ``Grid(n, x_min, x_max, dtype)``, it takes them as they are: tuples of
+    Python numbers and a ``numpy.dtype``; only the errors below are found. ``dx`` is
     computed from them.
 
     Attributes
@@ -56,8 +54,8 @@ class Grid:
     Raises
     ------
     ValueError
-        If an entry is invalid, or ``dtype`` is ``float64`` while JAX's 64-bit
-        switch is off (JAX would then make ``float32`` arrays).
+        If ``x_max`` is not greater than ``x_min``, or ``dtype`` is ``float64`` while
+        JAX's 64-bit switch is off (JAX would then make ``float32`` arrays).
     """
 
     n: tuple[int, int, int]
@@ -67,60 +65,30 @@ class Grid:
     dx: tuple[float, float, float] = field(init=False)
 
     def __post_init__(self) -> None:
-        """Normalise and check the entries, and compute ``dx``."""
-        n = _int_triple(self.n, "n")
-        x_min = _float_triple(self.x_min, "x_min")
-        x_max = _float_triple(self.x_max, "x_max")
-        for axis, a, b in zip(AXES, x_min, x_max, strict=True):
-            if a >= b:
+        """Check the corners and the float type, and compute ``dx``."""
+        for axis, a, b in zip(AXES, self.x_min, self.x_max, strict=True):
+            # Without this, equal or swapped corners would give a wrong dx unnoticed.
+            if not a < b:  # also refuses NaN
                 raise ValueError(
                     f"grid x_max must be greater than x_min in {axis}: {b!r} <= {a!r}"
                 )
-        dtype = _float_type(self.dtype)
+        if self.dtype == np.float64 and not jax.config.jax_enable_x64:
+            raise ValueError(
+                "float64 needs JAX's 64-bit switch; call "
+                "crunja.settings.apply_precision('double') before making the grid"
+            )
         # Periodic box: dx = (x_max - x_min) / n, so x_max is not a grid point; it
         # is the same point as x_min.
-        dx = tuple((b - a) / m for a, b, m in zip(x_min, x_max, n, strict=True))
-        entries = (("n", n), ("x_min", x_min), ("x_max", x_max), ("dtype", dtype))
+        dx = tuple(
+            (b - a) / m for a, b, m in zip(self.x_min, self.x_max, self.n, strict=True)
+        )
         # The dataclass is frozen; this is how it sets its own entries.
-        for name, value in entries:
-            object.__setattr__(self, name, value)
-        object.__setattr__(self, "dx", (dx[0], dx[1], dx[2]))
+        object.__setattr__(self, "dx", dx)
 
     @property
     def active(self) -> tuple[bool, bool, bool]:
         """Whether each axis has more than one grid point; see the class."""
         return (self.n[0] > 1, self.n[1] > 1, self.n[2] > 1)
-
-
-def _float_type(dtype: DTypeLike) -> np.dtype[Any]:
-    """Return ``dtype`` as ``float32`` or ``float64`` that JAX can make."""
-    if dtype is None:  # np.dtype(None) would be float64
-        raise ValueError("the grid type must be given: float32 or float64")
-    result = np.dtype(dtype)
-    if result not in _FLOAT_TYPES:
-        raise ValueError(f"the grid type must be float32 or float64, not {result}")
-    if result == np.float64 and not jax.config.jax_enable_x64:
-        raise ValueError(
-            "float64 needs JAX's 64-bit switch; call "
-            "crunja.settings.apply_precision('double') before making the grid"
-        )
-    return result
-
-
-def _int_triple(value: Any, name: str) -> tuple[int, int, int]:
-    """Return ``value`` as three Python integers >= 1."""
-    numbers = triple(value, as_integer)
-    if numbers is None or min(numbers) < 1:
-        raise ValueError(f"grid {name} must be three integers >= 1, not {value!r}")
-    return numbers
-
-
-def _float_triple(value: Any, name: str) -> tuple[float, float, float]:
-    """Return ``value`` as three finite Python floats."""
-    numbers = triple(value, as_float)
-    if numbers is None:
-        raise ValueError(f"grid {name} must be three finite numbers, not {value!r}")
-    return numbers
 
 
 def make_grid(geometry: Geometry, dtype: DTypeLike) -> Grid:
@@ -142,10 +110,10 @@ def make_grid(geometry: Geometry, dtype: DTypeLike) -> Grid:
     Raises
     ------
     ValueError
-        If ``dtype`` is not ``float32`` or ``float64``, or is ``float64`` while
-        JAX's 64-bit switch is off (JAX would then make ``float32`` arrays).
+        If ``dtype`` is ``float64`` while JAX's 64-bit switch is off (JAX would then
+        make ``float32`` arrays).
     """
-    return Grid(geometry.n, geometry.x_min, geometry.x_max, _float_type(dtype))
+    return Grid(geometry.n, geometry.x_min, geometry.x_max, np.dtype(dtype))
 
 
 def coordinates(grid: Grid) -> tuple[jax.Array, jax.Array, jax.Array]:

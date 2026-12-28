@@ -8,7 +8,6 @@ keys carries no meaning. Each set of equations describes its fields with a table
 :class:`FieldSpec`.
 """
 
-from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -59,8 +58,6 @@ class FieldSpec:
 
     def __post_init__(self) -> None:
         """Check the entries and store the position as a tuple of floats."""
-        if not isinstance(self.name, str) or not self.name:
-            raise ValueError(f"a field name must be a non-empty string: {self!r}")
         if not isinstance(self.unit, str) or "$" in self.unit:
             raise ValueError(f"a field unit must be a string without $: {self!r}")
         if not isinstance(self.symbol, str) or "$" in self.symbol:
@@ -90,14 +87,5 @@ def zeros_state(grid: Grid, fields: Sequence[FieldSpec]) -> State:
     -------
     State
         One zero array of shape ``grid.n`` and type ``grid.dtype`` per field.
-
-    Raises
-    ------
-    ValueError
-        If two fields have the same name.
     """
-    names = [field.name for field in fields]
-    repeated = [name for name, count in Counter(names).items() if count > 1]
-    if repeated:
-        raise ValueError(f"fields listed more than once: {', '.join(repeated)}")
-    return {name: jnp.zeros(grid.n, dtype=grid.dtype) for name in names}
+    return {field.name: jnp.zeros(grid.n, dtype=grid.dtype) for field in fields}

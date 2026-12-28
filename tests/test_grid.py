@@ -56,14 +56,6 @@ def test_grid_dtype_is_normalised():
     assert isinstance(dtype, np.dtype) and dtype == np.float32
 
 
-@pytest.mark.parametrize("dtype", [np.int32, np.float16, np.complex64, "int64", None])
-def test_make_grid_refuses_other_types(dtype):
-    with pytest.raises(ValueError, match="float32 or float64"):
-        make_grid(UNIT_CUBE, dtype)
-    with pytest.raises(ValueError, match="float32 or float64"):
-        Grid(UNIT_CUBE.n, UNIT_CUBE.x_min, UNIT_CUBE.x_max, dtype)
-
-
 def test_make_grid_refuses_double_without_the_64_bit_switch():
     code = (
         "import numpy as np; from crunja.geometry import make_grid; "
@@ -98,7 +90,6 @@ def test_equal_grids_share_one_compilation():
     compiled = jax.jit(total, static_argnums=0)
     compiled(make_grid(UNIT_CUBE, np.float32))
     compiled(make_grid(UNIT_CUBE, "float32"))
-    compiled(Grid([16, 8, 4], [0, 0, 0], [1, 1, 1], np.float32))
     assert len(traces) == 1
     compiled(
         make_grid(Geometry((8, 8, 4), UNIT_CUBE.x_min, UNIT_CUBE.x_max), np.float32)
@@ -106,40 +97,23 @@ def test_equal_grids_share_one_compilation():
     assert len(traces) == 2
 
 
-def test_grid_made_directly_is_normalised():
-    grid = Grid(np.array([16, 8, 4]), [0, 0, 0], (1, 1.0, np.float32(1)), np.float32)
-    assert grid == make_grid(UNIT_CUBE, np.float32)
-    assert hash(grid) == hash(make_grid(UNIT_CUBE, np.float32))
-    assert type(grid.n[0]) is int and type(grid.x_max[2]) is float
-    assert isinstance(grid.dtype, np.dtype) and grid.dx == (1 / 16, 1 / 8, 1 / 4)
-
-
 @pytest.mark.parametrize(
-    ("n", "x_min", "x_max", "match"),
+    ("x_min", "x_max"),
     [
-        ((16, 8, 0), (0, 0, 0), (1, 1, 1), "grid n"),
-        ((16, 8, 4.0), (0, 0, 0), (1, 1, 1), "grid n"),
-        ((16, 8, True), (0, 0, 0), (1, 1, 1), "grid n"),
-        ((16, 8), (0, 0, 0), (1, 1, 1), "grid n"),
-        (16, (0, 0, 0), (1, 1, 1), "grid n"),
-        ((16, 8, 4), (0, 0, float("nan")), (1, 1, 1), "grid x_min"),
-        ((16, 8, 4), (0, 0, 0), (1, "1", 1), "grid x_max"),
-        ((16, 8, 4), (0, 0, 0), (1, 0, 1), "greater than x_min"),
+        ((0.0, 0.0, 0.0), (1.0, 0.0, 1.0)),  # equal corners
+        ((0.0, 0.0, 1.0), (1.0, 1.0, 0.0)),  # swapped
+        ((0.0, 0.0, float("nan")), (1.0, 1.0, 1.0)),
+        ((0.0, 0.0, 0.0), (float("nan"), 1.0, 1.0)),
     ],
 )
-def test_grid_refuses_invalid_entries(n, x_min, x_max, match):
-    with pytest.raises(ValueError, match=match):
-        Grid(n, x_min, x_max, np.dtype(np.float32))
-
-
-def test_grid_refuses_a_number_beyond_the_range_of_a_float():
-    with pytest.raises(ValueError, match="grid x_max"):
-        Grid((16, 8, 4), (0, 0, 0), (1, 10**400, 1), np.dtype(np.float32))
+def test_grid_refuses_invalid_entries(x_min, x_max):
+    with pytest.raises(ValueError, match="greater than x_min"):
+        Grid((16, 8, 4), x_min, x_max, np.dtype(np.float32))
 
 
 def test_grid_error_names_the_direction():
     with pytest.raises(ValueError, match=r"greater than x_min in x2: 0\.0 <= 0\.0$"):
-        Grid((16, 8, 4), (0, 0, 0), (1, 0, 1), np.dtype(np.float32))
+        Grid((16, 8, 4), (0.0, 0.0, 0.0), (1.0, 0.0, 1.0), np.dtype(np.float32))
 
 
 @pytest.mark.parametrize(

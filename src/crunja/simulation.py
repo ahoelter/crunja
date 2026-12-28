@@ -6,9 +6,9 @@
 comes from :func:`build`, see :mod:`crunja.assembly`.
 """
 
-import contextlib
 import functools
 import logging
+import operator
 import os
 import tempfile
 import time
@@ -21,7 +21,6 @@ import jax.numpy as jnp
 from jax import lax
 
 from crunja import registry
-from crunja._checks import as_integer
 from crunja.assembly import Simulation, Step, build
 from crunja.io import OutputFormat, stored_field_names
 from crunja.settings import IOSettings, Settings, SettingsError
@@ -115,9 +114,11 @@ def advance(
 
     Raises
     ------
+    TypeError
+        If ``first_step`` or ``n_steps`` is not an integer; from JAX, if a step does not
+        keep the names, shapes and types of the fields.
     ValueError
-        If ``first_step`` or ``n_steps`` is not an integer, or ``n_steps`` is
-        negative.
+        If ``n_steps`` is negative.
 
     Notes
     -----
@@ -129,12 +130,8 @@ def advance(
     with respect to the parameters or the state; the memory this needs grows in
     proportion to ``n_steps``.
     """
-    first, count = as_integer(first_step), as_integer(n_steps)
-    if first is None or count is None:
-        raise ValueError(
-            "first_step and n_steps must be integers, "
-            f"not {first_step!r} and {n_steps!r}"
-        )
+    # operator.index refuses 1.5, which the conversion below would cut to 1.
+    first, count = operator.index(first_step), operator.index(n_steps)
     if count < 0:
         raise ValueError(f"n_steps must be >= 0, not {n_steps!r}")
     # A fixed integer type, so that every first_step uses the same compiled loop.
@@ -150,11 +147,6 @@ def _output_format(name: str) -> OutputFormat:
         block = registry.get("io", name)
     except registry.UnknownBlockError as err:
         raise SettingsError(f"io.format: {err}") from err
-    if not isinstance(block, OutputFormat):
-        raise SettingsError(
-            f"io.format: the block {name!r} is not an OutputFormat, but "
-            f"{type(block).__name__}"
-        )
     return block
 
 
@@ -193,85 +185,68 @@ def _output_exists(file: Path) -> OutputExistsError:
     )
 
 
-class _OwnFile:
-    """The output file of a run, told apart from a file that took its place.
+def _check_own(own: int, file: Path, step: int) -> None:
+    """Stop the run after ``step`` steps if its file was replaced or removed.
 
     A second run in the same folder replaces the file. Without a check the first run
     would add its snapshots to the output of the second one, without any sign of it.
 
     A file is known by its device and its inode number: writing into it keeps them, a
-    new file under the same name has others. The run holds its file open, because the
-    system may give the number of a removed file to a new one, but not while it is open.
+    new file under the same name has others. The run holds its file open, as the
+    descriptor ``own``, because the system may give the number of a removed file to a
+    new one, but not while it is open.
     """
-
-    def __init__(self, file: Path) -> None:
-        self.file = file
-        self._descriptor: int | None = None
-
-    def hold(self, path: Path) -> None:
-        """Open the file the run has made, before or after it moves to its place."""
-        with contextlib.suppress(FileNotFoundError):  # a format may make no file
-            self._descriptor = os.open(path, os.O_RDONLY)
-
-    def close(self) -> None:
-        """Close the file; a failure here must not hide the error that ended the run."""
-        descriptor, self._descriptor = self._descriptor, None
-        if descriptor is not None:
-            with contextlib.suppress(OSError):
-                os.close(descriptor)
-
-    def check(self, step: int) -> None:
-        """Stop the run after ``step`` steps if its file was replaced or removed.
-
-        If the system cannot tell, for example because the folder may no longer be
-        searched, its ``OSError`` is raised as it is.
-        """
-        if self._descriptor is None:
-            return
-        try:
-            now = self.file.stat()
-        except (FileNotFoundError, NotADirectoryError):
-            what = "was removed"
-        else:
-            if os.path.samestat(os.fstat(self._descriptor), now):
-                return
-            what = "was replaced, probably by another run"
+    try:
+        same = os.path.samestat(os.fstat(own), file.stat())
+    except (FileNotFoundError, NotADirectoryError):
+        same = False
+    if not same:
         raise OutputReplacedError(
-            f"the output file {str(self.file)!r} {what}; this run stops after step "
-            f"{step}. Give each run an io.directory of its own"
+            f"the output file {str(file)!r} was replaced, probably by another run, or "
+            f"was removed; this run stops after step {step}. Give each run an "
+            "io.directory of its own"
         )
 
 
 def _start_output(
-    output: OutputFormat, sim: Simulation, folder: Path, state: State, own: _OwnFile
-) -> None:
+    output: OutputFormat, sim: Simulation, folder: Path, state: State
+) -> int:
     """Make the output file with the initial state; it replaces that of an earlier run.
 
-    ``own`` holds the file from the moment it is made.
+    Return the descriptor that holds the file open from the moment it is made, see
+    :func:`_check_own`.
     """
 
     def create(run_dir: str | Path) -> None:
         info = {"dt": sim.dt, "cfl": sim.cfl}
         output.create(run_dir, sim.settings, sim.grid, sim.fields, info)
 
-    file = own.file
+    file = folder / output.file_name
+    own = None
     try:
-        if not file.exists():
-            create(folder)  # refuses a file that has been made since the line above
-            own.hold(file)
-            output.append(folder, state, 0.0, 0)
-            return
-        if not sim.settings.io.overwrite:  # it was made while this run was compiled
-            raise _output_exists(file)
-        logger.info("replacing the output of an earlier run, %s", file)
-        # The new file is made next to the old one and takes its place when it holds the
-        # initial state, so an error in between does not cost the earlier result.
-        with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder) as new:
-            create(new)
-            output.append(new, state, 0.0, 0)
-            made = Path(new) / output.file_name
-            own.hold(made)
-            made.replace(file)
+        try:
+            if not file.exists():
+                create(folder)  # refuses a file that has been made since the line above
+                own = os.open(file, os.O_RDONLY)
+                output.append(folder, state, 0.0, 0)
+                return own
+            if not sim.settings.io.overwrite:  # it was made while this run was compiled
+                raise _output_exists(file)
+            logger.info("replacing the output of an earlier run, %s", file)
+            # The new file is made next to the old one and takes its place when it holds
+            # the initial state, so an error in between does not cost the earlier
+            # result.
+            with tempfile.TemporaryDirectory(prefix=".crunja-", dir=folder) as new:
+                create(new)
+                output.append(new, state, 0.0, 0)
+                made = Path(new) / output.file_name
+                own = os.open(made, os.O_RDONLY)
+                made.replace(file)
+                return own
+        except BaseException:
+            if own is not None:  # the run does not get it, so it is closed here
+                os.close(own)
+            raise
     except OutputExistsError:
         raise
     except FileExistsError as err:
@@ -351,18 +326,6 @@ def _step_line(
     if done < steps:
         line += f", {_duration(elapsed / done * (steps - done))} left"
     return line
-
-
-def _stepper_line(calls: int, seconds: float) -> str:
-    """Return the line with the time per call of the time stepper."""
-    return (
-        f"time stepper: {seconds / calls:.3g} s / call, measured before the first step"
-    )
-
-
-def _total_line(steps: int, seconds: float) -> str:
-    """Return the last line of a run: its steps, their time and the time per step."""
-    return f"{steps} steps in {_duration(seconds)}, {seconds / steps:.3g} s / step"
 
 
 def run(
@@ -468,14 +431,17 @@ def run(
     jax.block_until_ready(stepper_loop(state, sim.params, first))
     start = time.perf_counter()
     jax.block_until_ready(stepper_loop(state, sim.params, first))
-    logger.info("%s", _stepper_line(calls, time.perf_counter() - start))
+    logger.info(
+        "time stepper: %.3g s / call, measured before the first step",
+        (time.perf_counter() - start) / calls,
+    )
     del stepper_loop
 
-    # The run holds its output file open until it ends, see _OwnFile.
-    with contextlib.closing(_OwnFile(folder / output.file_name)) as own:
-        # Only now, just before the first step, does an earlier output give way: an
-        # error while compiling must not cost it.
-        _start_output(output, sim, folder, state, own)
+    # Only now, just before the first step, does an earlier output give way: an error
+    # while compiling must not cost it.
+    # The run holds its output file open until it ends, see _check_own.
+    own = _start_output(output, sim, folder, state)
+    try:
         # The initial state is stored; without this it would stay in memory.
         sim = sim._replace(initial_state={})
 
@@ -502,7 +468,7 @@ def run(
                     "the setup and the code."
                 )
             done += n_steps
-            own.check(done)
+            _check_own(own, folder / output.file_name, done)
             # Write the snapshot if one is due after this stretch.
             if snapshot:
                 output.append(folder, state, done * sim.dt, done)
@@ -514,5 +480,10 @@ def run(
                 _step_line(done, steps, sim.dt, n_steps, stretch_seconds, elapsed),
             )
         # --- end of the main loop ---
-        logger.info("%s", _total_line(steps, time.perf_counter() - start))
+        seconds = time.perf_counter() - start
+        logger.info(
+            "%d steps in %s, %.3g s / step", steps, _duration(seconds), seconds / steps
+        )
+    finally:
+        os.close(own)
     return folder

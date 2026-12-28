@@ -31,17 +31,14 @@ Running a settings file runs the code of its case folder: read both first if the
 from someone else.
 """
 
-import contextlib
 import hashlib
 import importlib
 import os
 import sys
-from collections.abc import Iterator
 from importlib.machinery import ModuleSpec
 from importlib.util import module_from_spec
 from pathlib import Path
 
-from crunja import registry
 from crunja.settings import SettingsError
 
 __all__ = ["load_case"]
@@ -57,18 +54,8 @@ def _python_files(folder: str) -> tuple[Path, list[Path]]:
     if not path.is_dir():
         raise SettingsError(f"case.folder: {folder!r} is not a folder")
     path = path.resolve()
-    try:
-        entries = sorted(path.iterdir())
-    except OSError as err:
-        raise SettingsError(
-            f"case.folder: {folder!r} cannot be read: {err.strerror}"
-        ) from err
     # Names that start with a dot belong to hidden files, such as those of editors.
-    files = [
-        file
-        for file in entries
-        if file.suffix == ".py" and not file.name.startswith(".") and file.is_file()
-    ]
+    files = sorted(file for file in path.glob("[!.]*.py") if file.is_file())
     if not files:
         raise SettingsError(f"case.folder: {folder!r} has no Python files")
     for file in files:
@@ -78,25 +65,6 @@ def _python_files(folder: str) -> tuple[Path, list[Path]]:
                 "dot before .py"
             )
     return path, files
-
-
-@contextlib.contextmanager
-def _unloaded_on_error(package: str) -> Iterator[None]:
-    """Forget the files of a package loaded in a ``with`` block that ends with an error.
-
-    The next build then runs them again, so it shows the same error or, once the file is
-    corrected, loads the case.
-    """
-    before = set(sys.modules)
-    try:
-        yield
-    except BaseException:
-        for name in set(sys.modules) - before:
-            if name.startswith(f"{package}."):
-                del sys.modules[name]
-                # ``from . import name`` looks here before it looks for a file.
-                vars(sys.modules[package]).pop(name.removeprefix(f"{package}."), None)
-        raise
 
 
 def load_case(folder: str) -> None:
@@ -110,15 +78,16 @@ def load_case(folder: str) -> None:
     Raises
     ------
     SettingsError
-        If the path is relative, is not that of a folder that can be read, or the
-        folder has no Python file or one whose name has a dot before ``.py``.
+        If the path is relative or not that of a folder, or the folder has no Python
+        file or one whose name has a dot before ``.py``.
     RuntimeError
         If a file ends Python, for example with ``sys.exit()``.
 
     Notes
     -----
-    Other errors in a file are raised as they are. After an error, none of the files
-    run in this call counts as loaded and none of their blocks is registered.
+    Other errors in a file are raised as they are, with a note for notebooks: the blocks
+    registered before the error stay registered, so after correcting the file the kernel
+    must be restarted.
 
     The files become the modules of a package of their own, so a file called ``io.py``
     does not hide a module of Python.
@@ -132,12 +101,16 @@ def load_case(folder: str) -> None:
         spec.submodule_search_locations = [str(path)]
         sys.modules[package] = module_from_spec(spec)
     importlib.invalidate_caches()  # finds files that were written a moment ago
-    with registry.unchanged_on_error(), _unloaded_on_error(package):
-        for file in files:
-            try:
-                importlib.import_module(f"{package}.{file.stem}")
-            except SystemExit as err:
-                raise RuntimeError(
-                    f"the case file {str(file)!r} ended Python while it was loaded; "
-                    'put the code of a script under if __name__ == "__main__":'
-                ) from err
+    for file in files:
+        try:
+            importlib.import_module(f"{package}.{file.stem}")
+        except SystemExit as err:
+            raise RuntimeError(
+                f"the case file {str(file)!r} ended Python while it was loaded; "
+                'put the code of a script under if __name__ == "__main__":'
+            ) from err
+        except Exception as err:
+            err.add_note(
+                "In a notebook: correct the case file, then restart the kernel."
+            )
+            raise

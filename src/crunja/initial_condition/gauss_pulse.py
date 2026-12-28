@@ -100,7 +100,7 @@ def gauss_pulse(
     ------
     SettingsError
         If an option is invalid, the centre lies outside the box along an active axis,
-        there is no field ``pressure``, or the grid has no active axis.
+        or there is no field ``pressure``.
 
     Warns
     -----
@@ -115,10 +115,6 @@ def gauss_pulse(
             f"equations have {', '.join(by_name) or 'none'}"
         )
     active = [axis for axis in range(3) if grid.active[axis]]
-    if not active:
-        raise SettingsError(
-            f"geometry.n: {grid.n} has no axis with more than one point"
-        )
     value = options.get("amplitude", 10.0)
     amplitude = as_float(value)
     if amplitude is None:
@@ -159,13 +155,6 @@ def gauss_pulse(
         shape[axis] = grid.n[axis]
         pressure = pressure * np.exp(-((d / sigma) ** 2)).reshape(shape)
     pressure = np.broadcast_to(pressure, grid.n)
-    # The peak is the amplitude: it must be representable in the grid's type.
-    largest = float(np.finfo(grid.dtype).max)
-    if not np.isfinite(pressure).all() or abs(amplitude) > largest:
-        raise SettingsError(
-            f"initial_condition.amplitude: {amplitude!r} with gauss_width "
-            f"{gauss_width!r} gives values that are not finite in {grid.dtype}"
-        )
     rounded = jnp.asarray(pressure, dtype=grid.dtype)
 
     state = zeros_state(grid, equations.fields)

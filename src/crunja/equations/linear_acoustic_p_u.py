@@ -45,7 +45,6 @@ FIELDS = (
     FieldSpec("velocity_2", _COLLOCATED, "m/s", "u_2"),
     FieldSpec("velocity_3", _COLLOCATED, "m/s", "u_3"),
 )
-_NAMES = frozenset(f.name for f in FIELDS)
 
 
 def make_params(material: Material, grid: Grid) -> Params:
@@ -86,30 +85,9 @@ def make_rhs(grid: Grid, diff: Diff) -> RHS:
         ``rhs(state, params, t)``: the time derivative of ``pressure`` and
         ``velocity_1`` to ``velocity_3``, in the type of the grid. ``t`` is not
         used; the equations do not depend on time.
-
-    Raises
-    ------
-    ValueError
-        From ``rhs``, if the state does not hold exactly these four fields (other
-        fields are refused on purpose, so that a misspelt field cannot be ignored),
-        or ``params`` lacks ``rho0`` or ``c0``.
     """
 
     def rhs(state: State, params: Params, t: jax.Array) -> State:
-        # These checks run while JAX compiles the step, not in every time step.
-        if set(state) != _NAMES:
-            missing = ", ".join(sorted(_NAMES - set(state))) or "none"
-            unknown = ", ".join(sorted(set(state) - _NAMES)) or "none"
-            raise ValueError(
-                f"the state must hold the fields of linear_acoustic_p_u; "
-                f"missing: {missing}; unknown: {unknown}"
-            )
-        absent = sorted({"rho0", "c0"} - set(params))
-        if absent:
-            raise ValueError(
-                f"the parameters of linear_acoustic_p_u must hold rho0 and c0; "
-                f"missing: {', '.join(absent)}"
-            )
         # The parameters take the type of the grid, so a float64 parameter cannot
         # turn a float32 state into float64.
         rho0 = jnp.asarray(params["rho0"]).astype(grid.dtype)
@@ -148,16 +126,7 @@ def max_signal_speed(state: State, params: Params) -> jax.Array:
     -------
     jax.Array
         ``c0`` in m/s, a 0-d array of the type of ``state["pressure"]``.
-
-    Raises
-    ------
-    ValueError
-        If ``params`` lacks ``c0``.
     """
-    if "c0" not in params:
-        raise ValueError(
-            "the parameters of linear_acoustic_p_u must hold c0; missing: c0"
-        )
     return jnp.asarray(params["c0"]).astype(state["pressure"].dtype)
 
 

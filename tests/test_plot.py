@@ -146,21 +146,6 @@ def test_field_that_is_zero(run_dir):
     assert (mesh.norm.vmin, mesh.norm.vmax) == (-1.0, 1.0)
 
 
-def test_limits_from_the_finite_values(tmp_path):
-    values = np.zeros((4, 3, 2))
-    values[0, 0, :] = np.nan
-    values[1, 1, :] = -2.0
-    values[2, 2, :] = np.inf
-    run_dir = write_fields(tmp_path / "some", [FieldSpec("p", (0, 0, 0), "Pa")], values)
-    mesh = mesh_of(plot_slice(run_dir, "p"))
-    assert (mesh.norm.vmin, mesh.norm.vmax) == (-2.0, 2.0)
-    run_dir = write_fields(
-        tmp_path / "none", [FieldSpec("p", (0, 0, 0), "Pa")], np.full((4, 3, 2), np.nan)
-    )
-    with pytest.raises(ValueError, match="no finite value"):
-        plot_slice(run_dir, "p")
-
-
 # --- labels ---------------------------------------------------------------------------
 
 

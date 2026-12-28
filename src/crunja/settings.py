@@ -19,7 +19,7 @@ import math
 import os
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, NoReturn
 
 import jax
@@ -71,14 +71,6 @@ SECTIONS = (
 )
 """The sections of a settings file, in the order the summary of a run lists them."""
 
-_REQUIRED_SECTIONS = (
-    "equations",
-    "geometry",
-    "discretisation",
-    "time",
-    "initial_condition",
-)
-
 # Stands for "no default given", since None can be a default.
 _MISSING: Any = object()
 
@@ -101,10 +93,6 @@ class _FrozenDict(dict[str, Any]):
 
     __setitem__ = __delitem__ = __ior__ = _refuse
     clear = pop = popitem = setdefault = update = _refuse
-
-    def __hash__(self) -> int:  # type: ignore[override]
-        """Hash by content; all values are frozen, hence hashable."""
-        return hash(frozenset(self.items()))
 
     def __reduce__(self) -> tuple[Any, ...]:
         """Copy and pickle by passing the content to the constructor."""
@@ -331,8 +319,6 @@ class RecordedOptions(_FrozenDict):
         The options of the section.
     section : str
         The section, for the error messages.
-    taken : tuple of str
-        Keys of the section that are not options of the block.
 
     Attributes
     ----------
@@ -340,34 +326,14 @@ class RecordedOptions(_FrozenDict):
         The options asked for so far, in this order.
     """
 
-    def __init__(
-        self, given: Mapping[str, Any], section: str, taken: tuple[str, ...] = ("name",)
-    ) -> None:
+    def __init__(self, given: Mapping[str, Any], section: str) -> None:
         super().__init__(given)
         self.used: dict[str, Any] = {}
         self._section = section
-        self._taken = taken
-        self._closed = False
-
-    def close(self) -> None:
-        """End the record: from now on only options already asked for are given."""
-        self._closed = True
-
-    def _refuse_taken(self, key: str) -> None:
-        if key in self._taken:
-            raise ValueError(
-                f"{self._section}.{key} is a key of the section, not an option"
-            )
 
     def _record(self, key: str, value: Any) -> None:
         where = f"{self._section}.{key}"
         if key not in self.used:
-            if self._closed:
-                raise ValueError(
-                    f"{where}: the block asks for this option only after the run was "
-                    "built, so it is not stored with the run; read it when the block "
-                    "is made"
-                )
             self.used[key] = value
         elif self.used[key] != value:
             raise ValueError(
@@ -378,7 +344,6 @@ class RecordedOptions(_FrozenDict):
     def __getitem__(self, key: str) -> Any:
         """Return a given option and record it; it is an error if it is missing."""
         if key not in self:
-            self._refuse_taken(key)
             _fail(f"{self._section}.{key}", "required key is missing")
         value = super().__getitem__(key)
         self._record(key, value)
@@ -388,17 +353,9 @@ class RecordedOptions(_FrozenDict):
         """Return a given option or the default, and record it."""
         if key in self:
             return self[key]
-        self._refuse_taken(key)
-        try:
-            value = _freeze(default, f"{self._section}.{key}")
-        except SettingsError as err:
-            raise SettingsError(f"{err}; this is the default of the block") from err
+        value = _freeze(default, f"{self._section}.{key}")
         self._record(key, value)
         return default
-
-    def __reduce__(self) -> tuple[Any, ...]:
-        """Copy and pickle as the given options, without the record."""
-        return (_FrozenDict, (dict(self),))
 
 
 # --- checks of single values ----------------------------------------------------------
@@ -534,30 +491,19 @@ def resolve_material(
             )
         return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
 
-    # Fill from the defaults until two values are known, rho0 first.
-    if sum(v is not None for v in (rho0, p0, c0)) < 2 and rho0 is None:
-        rho0 = RHO0_DEFAULT
-    if sum(v is not None for v in (rho0, p0, c0)) < 2:
-        p0 = P0_DEFAULT
-
-    # Products, not powers: float ** raises OverflowError, * gives inf.
+    # Fill from the defaults until two values are known, rho0 first, and compute the
+    # third. Products, not powers: float ** raises OverflowError, * gives inf.
     if c0 is None:
-        assert rho0 is not None and p0 is not None
-        key, c0 = "c0", math.sqrt(gamma * p0 / rho0)  # c0 = sqrt(gamma p0 / rho0)
-        value = c0
-    elif rho0 is None:
-        assert p0 is not None
-        key, rho0 = "rho0", gamma * p0 / (c0 * c0)  # rho0 = gamma p0 / c0²
-        value = rho0
+        rho0 = RHO0_DEFAULT if rho0 is None else rho0
+        p0 = P0_DEFAULT if p0 is None else p0
+        c0 = math.sqrt(gamma * p0 / rho0)  # c0 = sqrt(gamma p0 / rho0)
+    elif p0 is None:
+        rho0 = RHO0_DEFAULT if rho0 is None else rho0
+        p0 = rho0 * c0 * c0 / gamma  # p0 = rho0 c0² / gamma
     else:
-        key, p0 = "p0", rho0 * c0 * c0 / gamma  # p0 = rho0 c0² / gamma
-        value = p0
-    if not math.isfinite(value) or value <= 0:
-        _fail(
-            f"material.{key}",
-            f"the computed value {value!r} is not a finite number > 0; "
-            "the given values are out of range",
-        )
+        rho0 = gamma * p0 / (c0 * c0)  # rho0 = gamma p0 / c0²
+    for key, value in (("rho0", rho0), ("p0", p0), ("c0", c0)):
+        positive_number(value, f"material.{key}, computed from the given values")
     return Material(rho0=rho0, p0=p0, c0=c0, gamma=gamma)
 
 
@@ -585,9 +531,6 @@ def _check_sections(data: Mapping[str, Any]) -> None:
     for section in data:
         if section not in SECTIONS:
             _fail(section, f"unknown section; known sections: {', '.join(SECTIONS)}")
-    for section in _REQUIRED_SECTIONS:
-        if section not in data:
-            _fail(section, "required section is missing")
 
 
 def _read(source: str | os.PathLike[str] | Mapping[str, Any]) -> Mapping[str, Any]:
@@ -600,6 +543,11 @@ def _read(source: str | os.PathLike[str] | Mapping[str, Any]) -> Mapping[str, An
             except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
                 raise SettingsError(f"{os.fspath(source)}: {error}") from error
     raise TypeError(f"expected a path or a mapping, not {type(source).__name__}")
+
+
+def _given(section: Any) -> dict[str, Any]:
+    """Return the entries of a section, without those that are None."""
+    return {key: value for key, value in asdict(section).items() if value is not None}
 
 
 def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Settings:
@@ -736,28 +684,16 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
 
     resolved: dict[str, Any] = {
         "equations": {"name": equations.name, **equations.options},
-        "material": {
-            "rho0": material.rho0,
-            "p0": material.p0,
-            "c0": material.c0,
-            "gamma": material.gamma,
-        },
-        "geometry": {"n": geometry.n, "x_min": geometry.x_min, "x_max": geometry.x_max},
+        "material": asdict(material),
+        "geometry": asdict(geometry),
         "discretisation": {"diff": diff, "time": time_stepper, "precision": precision},
         "parallelism": {"name": parallelism},
-        "time": {"steps": steps}
-        | ({"cfl": time.cfl} if time.dt is None else {"dt": time.dt}),
+        "time": _given(time),
         "initial_condition": {
             "name": initial_condition.name,
             **initial_condition.options,
         },
-        "io": {
-            "format": io.format,
-            "directory": io.directory,
-            "snapshot_every": io.snapshot_every,
-        }
-        | ({} if io.fields is None else {"fields": io.fields})
-        | {"overwrite": io.overwrite, "progress_every": io.progress_every},
+        "io": _given(io),
     }
     if case_folder is not None:
         resolved["case"] = {"folder": case_folder}
@@ -817,10 +753,10 @@ def apply_precision(precision: str) -> np.dtype[Any]:
 
     Raises
     ------
-    SettingsError
-        If ``precision`` is not ``"single"`` or ``"double"``.
+    KeyError
+        If ``precision`` is not ``"single"`` or ``"double"``; :func:`load_settings` has
+        checked the one of the settings.
     """
-    precision = _precision(precision, "precision")
-    if precision == "double" and not jax.config.jax_enable_x64:
+    if precision == "double":
         jax.config.update("jax_enable_x64", True)
     return PRECISIONS[precision]

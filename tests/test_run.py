@@ -1,6 +1,7 @@
 """Runs from settings to the output folder."""
 
 import errno
+import itertools
 import json
 import logging
 import os
@@ -210,18 +211,16 @@ def test_unknown_output_format(case):
         run(case)
 
 
-def test_block_that_is_no_output_format(case, monkeypatch):
-    monkeypatch.setitem(registry._REGISTRY["io"], "plain", lambda: None)
-    case["io"]["format"] = "plain"
-    with pytest.raises(SettingsError, match=r"io\.format: .*plain.*OutputFormat"):
-        run(case)
-
-
 def test_run_writes_with_a_registered_format(case, monkeypatch):
     log = []
+
+    def create(run_dir, settings, grid, fields, info):
+        Path(run_dir, "log.txt").write_text("")
+        log.append("create")
+
     fmt = crunja.io.OutputFormat(
         file_name="log.txt",
-        create=lambda run_dir, settings, grid, fields, info: log.append("create"),
+        create=create,
         append=lambda run_dir, state, t, step: log.append(step),
         read=lambda run_dir, **selection: None,
     )
@@ -406,16 +405,6 @@ def test_last_step_line_has_no_time_left():
     assert line == "step 50 of 50, t = 0.001 s, 0.2 s / step"
 
 
-def test_stepper_line():
-    # 10 calls of the time stepper in 0.98 s.
-    line = simulation._stepper_line(10, 0.98)
-    assert line == "time stepper: 0.098 s / call, measured before the first step"
-
-
-def test_total_line():
-    assert simulation._total_line(50, 10.4) == "50 steps in 10.4 s, 0.208 s / step"
-
-
 def test_run_logs_compile_time_stepper_time_step_times_and_total(case):
     messages = run_messages(case)
     compiled = [k for k, m in enumerate(messages) if m.startswith("compiled in ")]
@@ -429,6 +418,17 @@ def test_run_logs_compile_time_stepper_time_step_times_and_total(case):
     for k in steps:
         assert " s / step" in messages[k]
         assert messages[k].endswith(" left") == (k != steps[-1])
+
+
+def test_times_of_the_stepper_and_the_whole_run(case, monkeypatch):
+    # A clock that is 1 s later at every call. The time stepper is timed over 5 calls;
+    # the steps run in three stretches, each of which reads the clock three times.
+    clock = itertools.count()
+    fake = SimpleNamespace(perf_counter=lambda: float(next(clock)))
+    monkeypatch.setattr(simulation, "time", fake)
+    messages = run_messages(case)
+    assert "time stepper: 0.2 s / call, measured before the first step" in messages
+    assert messages[-1] == "10 steps in 10 s, 1 s / step"
 
 
 def test_run_compiles_every_loop_before_the_first_step(case):
@@ -671,16 +671,36 @@ def test_run_leaves_no_file_open(case, monkeypatch):
     assert open_files() == []
 
 
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs /proc")
+@pytest.mark.parametrize("earlier_output", [False, True])
+def test_output_that_cannot_be_started_leaves_no_file_open(
+    case, monkeypatch, earlier_output
+):
+    folder = Path(case["io"]["directory"])
+    if earlier_output:
+        run(case)
+
+    def fail(*args):
+        raise MemoryError
+
+    fmt = registry.get("io", "hdf5")
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", fmt._replace(append=fail))
+    with pytest.raises(MemoryError):
+        run(case)
+    links = [os.path.realpath(link) for link in Path("/proc/self/fd").iterdir()]
+    assert [link for link in links if link.startswith(str(folder))] == []
+
+
 def test_output_made_while_the_run_was_compiled_is_not_overwritten(case, monkeypatch):
     case["io"]["overwrite"] = False
-    stepper_line = simulation._stepper_line
+    start_output = simulation._start_output
 
-    def second_run_first(calls, seconds):
-        monkeypatch.setattr(simulation, "_stepper_line", stepper_line)
+    def second_run_first(*args):
+        monkeypatch.setattr(simulation, "_start_output", start_output)
         run(second_run(case))
-        return stepper_line(calls, seconds)
+        return start_output(*args)
 
-    monkeypatch.setattr(simulation, "_stepper_line", second_run_first)
+    monkeypatch.setattr(simulation, "_start_output", second_run_first)
     with pytest.raises(simulation.OutputExistsError, match=r"io\.overwrite is false"):
         run(case)
     assert_output_of_the_second_run(case)
@@ -711,8 +731,10 @@ def test_failure_before_the_first_step_keeps_existing_output(case, monkeypatch, 
     def fail(*args):
         raise MemoryError(f"while {phase}")
 
-    function = {"compiling": "_compiled_loop", "timing": "_stepper_line"}[phase]
-    monkeypatch.setattr(simulation, function, fail)
+    if phase == "compiling":
+        monkeypatch.setattr(simulation, "_compiled_loop", fail)
+    else:
+        monkeypatch.setattr(jax, "block_until_ready", fail)
     with pytest.raises(MemoryError, match=f"while {phase}"):
         run(case)
     assert (folder / FILE_NAME).read_bytes() == before

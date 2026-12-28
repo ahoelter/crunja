@@ -230,29 +230,6 @@ def test_accepts_the_zero_state_of_its_fields(precision):
     assert all(not np.asarray(v).any() for v in d.values())
 
 
-@pytest.mark.parametrize("missing", ["rho0", "c0"])
-def test_params_must_hold_rho0_and_c0(missing):
-    grid, _, rhs, params = build((8, 9, 10))
-    with pytest.raises(ValueError, match=f"missing: {missing}"):
-        rhs(state_of(grid), {k: v for k, v in params.items() if k != missing}, 0)
-
-
-@pytest.mark.parametrize(
-    ("change", "match"),
-    [
-        (
-            lambda s: {k: v for k, v in s.items() if k != "velocity_2"},
-            "missing: velocity_2",
-        ),
-        (lambda s: {**s, "density": s["pressure"]}, "unknown: density"),
-    ],
-)
-def test_state_must_hold_exactly_the_fields(change, match):
-    grid, _, rhs, params = build((8, 9, 10))
-    with pytest.raises(ValueError, match=match):
-        rhs(change(state_of(grid)), params, t0(grid))
-
-
 def test_max_signal_speed_is_c0(precision):
     # Linear acoustics: every wave travels at c0, whatever the state.
     grid, _, _, params = build((8, 9, 10), apply_precision(precision))
@@ -284,12 +261,6 @@ def test_max_signal_speed_under_jit_and_grad(precision):
     assert float(jax.jit(EQ.max_signal_speed)(state, params)) == float(params["c0"])
     grad = jax.grad(lambda c0: EQ.max_signal_speed(state, {**params, "c0": c0}))
     assert float(grad(params["c0"])) == 1.0
-
-
-def test_max_signal_speed_needs_c0():
-    grid, _, _, params = build((8, 9, 10))
-    with pytest.raises(ValueError, match="missing: c0"):
-        EQ.max_signal_speed(zeros_state(grid, EQ.fields), {"rho0": params["rho0"]})
 
 
 def test_symbols_of_the_fields():
