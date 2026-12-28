@@ -27,6 +27,7 @@ extensions = [
     "numpydoc",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
+    "sphinx_design",
     "sphinxcontrib.bibtex",
 ]
 myst_enable_extensions = ["dollarmath"]

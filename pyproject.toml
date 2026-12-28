@@ -26,6 +26,7 @@ docs = [
     "pydata-sphinx-theme",
     "numpydoc",
     "myst-parser",
+    "sphinx-design",
     "sphinxcontrib-bibtex",
 ]
 cuda12 = ["jax[cuda12]"]
