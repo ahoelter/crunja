@@ -12,7 +12,7 @@ with the standard coefficients [1]_, [2]_::
 
 The stencil uses integer weights and one division, for order 6
 ``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with ``d_k = f_{i+k} - f_{i-k}``; the differences
-are formed first, so the result is exactly zero for a constant field. The neighbours
+are formed first, so the result is exactly zero for a constant field. The neighbors
 beyond the ends of the axis come from the edge layer. Along an inactive axis (one grid
 point) the derivative is zero.
 
@@ -31,7 +31,7 @@ References
    resolution", Journal of Computational Physics 103, 16-42 (1992),
    https://doi.org/10.1016/0021-9991(92)90324-R. Eq. (2.1) with the constraints
    (2.1.1) to (2.1.3); the explicit central differences are its members without
-   derivatives of the neighbouring points (alpha = beta = 0).
+   derivatives of the neighboring points (alpha = beta = 0).
 """
 
 import jax
@@ -74,7 +74,7 @@ def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
         # g is f with `width` more points on each side: point i of f is g[width + i].
         g = fill_edge(f, a, width)
         # The loop runs over the stencil weights, not over the grid points: each
-        # slice holds the neighbour at distance k of all n points at once.
+        # slice holds the neighbor at distance k of all n points at once.
         total = jnp.zeros_like(f)
         for k, w in enumerate(weights, start=1):
             ahead = lax.slice_in_dim(g, width + k, width + k + n, axis=a)  # f[i + k]

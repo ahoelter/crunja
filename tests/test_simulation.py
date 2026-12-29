@@ -42,7 +42,7 @@ def case(
     """Settings for a small run: a pulse that fits the box, no filter by default."""
     s = copy.deepcopy(minimal_settings)
     s["geometry"].update(n=list(n), x_max=list(x_max))
-    s["discretisation"].update(precision=precision, diff=diff)
+    s["discretization"].update(precision=precision, diff=diff)
     s["initial_condition"]["gauss_width"] = 1.5
     del s["filter"]
     if filter_ is not None:
@@ -65,7 +65,7 @@ def nodes(grid, axis):
 
 
 def plane_wave_block(axis, k):
-    """Initial condition: a plane wave of amplitude 1 travelling along one axis."""
+    """Initial condition: a plane wave of amplitude 1 traveling along one axis."""
 
     def block(grid, equations, params, options):
         p, u = plane_wave(
@@ -223,8 +223,8 @@ def test_user_registered_block_by_name(minimal_settings):
 @pytest.mark.parametrize(
     ("section", "key", "kind"),
     [
-        ("discretisation", "diff", "diff"),
-        ("discretisation", "time", "time"),
+        ("discretization", "diff", "diff"),
+        ("discretization", "time", "time"),
         ("equations", "name", "equations"),
         ("initial_condition", "name", "initial_condition"),
         ("parallelism", "name", "parallelism"),
@@ -257,7 +257,7 @@ def test_other_blocks_passed_directly(minimal_settings):
 
     s = case(minimal_settings)
     for section, key in (
-        ("discretisation", "diff"),
+        ("discretization", "diff"),
         ("parallelism", "name"),
         ("equations", "name"),
     ):

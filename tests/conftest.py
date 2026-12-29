@@ -14,7 +14,7 @@ MINIMAL_SETTINGS: dict[str, Any] = {
     "equations": {"name": "linear_acoustic_p_u"},
     "material": {"rho0": 1.204, "p0": 101325.0, "gamma": 1.4},
     "geometry": {"n": [16, 16, 16], "x_min": [0.0, 0.0, 0.0], "x_max": [1.0, 1.0, 1.0]},
-    "discretisation": {
+    "discretization": {
         "diff": "explicit_central_o6",
         "time": "rk4",
         "precision": "single",

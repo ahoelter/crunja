@@ -4,13 +4,13 @@ The pressure at the start of the run is [1]_, eq. (27)::
 
     p = amplitude · exp(-r² / sigma²),   sigma = gauss_width · max(dx),
 
-and every other field is zero. ``r`` is the distance to the centre, the shortest
+and every other field is zero. ``r`` is the distance to the center, the shortest
 periodic one, so a pulse near a face is not cut; v0.1.0 knows only boxes that are
 periodic in every direction. ``sigma`` is ``gauss_width`` grid spacings, of the
 largest spacing when the spacings differ, so the pulse is round in physical space.
 In a 2D or 1D run (axes with one grid point) the distance, the spacing and the box
 length are taken over the active axes only, so a 2D pulse is a circle with the full
-amplitude at its centre.
+amplitude at its center.
 
 CRUNA's case ``usr/unit_test/acoustic_gauss_pulse`` writes the same pulse as
 ``amplitude · exp(-r² / radius)``: its ``init.radius`` is ``sigma²`` here.
@@ -99,7 +99,7 @@ def gauss_pulse(
     Raises
     ------
     SettingsError
-        If an option is invalid, the centre lies outside the box along an active axis,
+        If an option is invalid, the center lies outside the box along an active axis,
         or there is no field ``pressure``.
 
     Warns

@@ -26,7 +26,7 @@ DIRECT = "passed directly: "
 def case(minimal_settings, tmp_path):
     """Settings of a short run; only the pulse width is given, so that it fits."""
     s = minimal_settings
-    s["discretisation"]["diff"] = "explicit_central_o2"
+    s["discretization"]["diff"] = "explicit_central_o2"
     s["filter"] = {"name": "explicit_central_o2"}
     s["initial_condition"] = {"name": "gauss_pulse", "gauss_width": 1.5}
     s["time"] = {"steps": 2, "cfl": 0.5}
@@ -183,8 +183,8 @@ def test_block_passed_directly_replaces_the_name(case):
     r = build(case, **blocks).settings.resolved
     here = f"{DIRECT}{__name__}.test_block_passed_directly_replaces_the_name.<locals>."
     assert r["equations"]["name"] == f"{DIRECT}crunja.equations.base.EquationSet"
-    assert r["discretisation"]["diff"] == here + "<lambda>"
-    assert r["discretisation"]["time"] == here + "<lambda>"
+    assert r["discretization"]["diff"] == here + "<lambda>"
+    assert r["discretization"]["time"] == here + "<lambda>"
     assert r["parallelism"]["name"] == here + "<lambda>"
     assert r["filter"] == {
         "name": here + "my_filter",

@@ -28,7 +28,7 @@ name = "linear_acoustic_p_u"
 n = [16, 16, 16]
 x_min = [0.0, 0.0, 0.0]
 x_max = [1.0, 1.0, 1.0]
-[discretisation]
+[discretization]
 diff = "explicit_central_o2"
 time = "rk4"
 [time]
@@ -190,7 +190,7 @@ def test_warning_is_one_line(settings, capsys):
     [
         (("steps = 4", "steps = 0"), "error: time.steps: "),
         (("[time]", "[time"), "error: settings.toml: "),
-        (('"rk4"', '"rk5"'), "error: discretisation.time: no time block named 'rk5'"),
+        (('"rk4"', '"rk5"'), "error: discretization.time: no time block named 'rk5'"),
         (("cfl = 0.5", "cfl = 5.0"), "error: time.cfl: "),
         (('"out"', '"out"\nformat = "text"'), "error: io.format: "),
     ],
@@ -362,7 +362,7 @@ def test_command_shows_the_summary_before_the_first_step(settings, capsys):
     lines = capsys.readouterr().out.split("\n")
     names = [line.split(": ")[0] for line in lines]
     first = next(k for k, line in enumerate(lines) if line.startswith("step "))
-    for section in ("equations", "geometry", "discretisation", "filter", "time", "io"):
+    for section in ("equations", "geometry", "discretization", "filter", "time", "io"):
         assert names.index(section) < first
 
 

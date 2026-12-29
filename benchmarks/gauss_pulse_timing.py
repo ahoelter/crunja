@@ -27,7 +27,7 @@ def main() -> None:
         {
             "equations": {"name": "linear_acoustic_p_u"},
             "geometry": {"n": [n, n, n], "x_min": [0, 0, 0], "x_max": [1, 1, 1]},
-            "discretisation": {
+            "discretization": {
                 "diff": "explicit_central_o6",
                 "time": "rk4",
                 "precision": arguments.precision,

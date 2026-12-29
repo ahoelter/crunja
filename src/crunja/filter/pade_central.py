@@ -13,7 +13,7 @@ filter of the blocks ``explicit_central_o*``::
 The filter keeps constants and, for an even number of points, removes the odd-even
 mode ``f_i = (-1)^i`` completely. All coefficients at ``alpha = 0`` are fractions with a
 power of two as denominator, so they are exact in single and double precision. The
-neighbours beyond the ends of the axis come from the edge layer. Along an inactive axis
+neighbors beyond the ends of the axis come from the edge layer. Along an inactive axis
 (one grid point) the field is returned unchanged. The implicit filter (``alpha > 0``,
 blocks ``implicit_central_o*``) is not implemented yet.
 
@@ -99,7 +99,7 @@ def filter_coefficients(order: int, alpha: float = 0.0) -> tuple[float, ...]:
     -------
     tuple of float
         ``a_0, ..., a_N`` with ``N = order // 2``, as in Gaitonde and Visbal (2000),
-        Table 1; the filter uses ``a_n / 2`` for each of the two neighbours.
+        Table 1; the filter uses ``a_n / 2`` for each of the two neighbors.
 
     Raises
     ------
@@ -135,7 +135,7 @@ def _make_filter(
     _check_options(options)
     coefficients = filter_coefficients(order)
     # Weights of the stencil: a_0 for the point itself, a_n / 2 for each of the
-    # two neighbours at distance n (as stored in CRUNA).
+    # two neighbors at distance n (as stored in CRUNA).
     a0 = coefficients[0]
     weights = tuple(an / 2 for an in coefficients[1:])
     width = len(weights)
@@ -149,7 +149,7 @@ def _make_filter(
         # g is f with `width` more points on each side: point i of f is g[width + i].
         g = fill_edge(f, ax, width)
         # g_i = a_0 f_i + Σ_n (a_n / 2) (f_{i+n} + f_{i-n}) for all points at once;
-        # the loop runs over the neighbours, not over the grid points.
+        # the loop runs over the neighbors, not over the grid points.
         total = a0 * f
         for k, w in enumerate(weights, start=1):
             ahead = lax.slice_in_dim(g, width + k, width + k + n, axis=ax)  # f[i + k]

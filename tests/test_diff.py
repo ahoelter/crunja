@@ -164,9 +164,9 @@ class CountingFill:
 
 
 @pytest.mark.parametrize(("name", "order", "make"), ORDERS)
-def test_reads_neighbours_from_the_edge_layer(name, order, make):
+def test_reads_neighbors_from_the_edge_layer(name, order, make):
     # With a filler that pads with a constant, the end points see that constant
-    # instead of the periodic neighbours: the stencil uses the layer, not a roll.
+    # instead of the periodic neighbors: the stencil uses the layer, not a roll.
     grid = make_grid(Geometry((8, 9, 1), (0.0,) * 3, (1.0,) * 3), np.float32)
     fill = CountingFill(5.0)
     diff = make(grid, fill)

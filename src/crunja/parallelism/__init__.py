@@ -1,4 +1,4 @@
-"""Filling the edge layer that stencils and filters read their neighbours from.
+"""Filling the edge layer that stencils and filters read their neighbors from.
 
 A ``parallelism`` block makes the edge-layer filler of a grid. Built-in blocks:
 

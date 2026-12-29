@@ -15,7 +15,7 @@ from crunja.state import zeros_state
 def two_pulses(grid, equations, params, options):
     """Return two Gaussian pressure pulses; all other fields are zero.
 
-    p = amplitude · Σ exp(-r² / sigma²), with r the distance to each centre and
+    p = amplitude · Σ exp(-r² / sigma²), with r the distance to each center and
     sigma = gauss_width · dx. In a 2D run, distance and spacing are taken over the
     directions with more than one point. The options are read with defaults, so a run
     stores every value it used.

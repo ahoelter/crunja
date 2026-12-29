@@ -4,7 +4,7 @@ import numpy as np
 
 
 def plane_wave(x, t, *, amplitude, k, rho0, c0):
-    """Return pressure and velocity of a plane wave travelling towards +x.
+    """Return pressure and velocity of a plane wave traveling toward +x.
 
     ``pressure = amplitude sin(k x - c0 k t)`` and ``velocity = pressure / (rho0 c0)``;
     ``x`` is the coordinate along the direction of travel and ``velocity`` the
@@ -18,11 +18,11 @@ def gauss_pulse_free_space(r, t, *, amplitude, sigma, c0):
     """Return the pressure of a Gaussian pulse in 3D free space.
 
     The pulse starts from ``f(r) = amplitude exp(-r² / sigma²)`` with the air at rest;
-    ``r`` is the distance to its centre. The solution is (Sakamoto, 2007, eq. 29)
+    ``r`` is the distance to its center. The solution is (Sakamoto, 2007, eq. 29)
 
         p = [(r - c0 t) f(r - c0 t) + (r + c0 t) f(r + c0 t)] / (2 r),
 
-    and its limit at the centre is ``f(c0 t) (1 - 2 (c0 t)² / sigma²)``.
+    and its limit at the center is ``f(c0 t) (1 - 2 (c0 t)² / sigma²)``.
     """
     r = np.asarray(r, np.float64)
     ct = c0 * t
@@ -31,8 +31,8 @@ def gauss_pulse_free_space(r, t, *, amplitude, sigma, c0):
         return amplitude * np.exp(-((s / sigma) ** 2))
 
     safe = np.where(r == 0, 1.0, r)
-    travelling = ((r - ct) * f(r - ct) + (r + ct) * f(r + ct)) / (2 * safe)
-    return np.where(r == 0, f(ct) * (1 - 2 * (ct / sigma) ** 2), travelling)
+    traveling = ((r - ct) * f(r - ct) + (r + ct) * f(r + ct)) / (2 * safe)
+    return np.where(r == 0, f(ct) * (1 - 2 * (ct / sigma) ** 2), traveling)
 
 
 def gauss_pulse_periodic(x1, x2, x3, t, *, center, box, amplitude, sigma, c0, images=1):

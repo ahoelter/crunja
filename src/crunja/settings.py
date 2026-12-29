@@ -62,7 +62,7 @@ SECTIONS = (
     "equations",
     "material",
     "geometry",
-    "discretisation",
+    "discretization",
     "parallelism",
     "filter",
     "time",
@@ -85,7 +85,7 @@ class SettingsError(ValueError):
 class _FrozenDict(dict[str, Any]):
     """A dict that cannot be changed after it is made.
 
-    It stays a dict so that :mod:`json` serialises it as it is.
+    It stays a dict so that :mod:`json` serializes it as it is.
     """
 
     def _refuse(self, *args: Any, **kwargs: Any) -> NoReturn:
@@ -225,7 +225,7 @@ class Settings:
     geometry : Geometry
         The ``[geometry]`` section.
     diff, time_stepper, precision : str
-        The keys ``diff``, ``time`` and ``precision`` of ``[discretisation]``; its key
+        The keys ``diff``, ``time`` and ``precision`` of ``[discretization]``; its key
         ``time`` names the scheme, the section ``[time]`` holds the steps.
     parallelism : str
         The key ``name`` of ``[parallelism]``.
@@ -244,7 +244,7 @@ class Settings:
     case_folder : str or None
         The key ``folder`` of ``[case]`` as written; None if there is no such section.
     resolved : Mapping[str, Any]
-        All of the above as a JSON-serialisable mapping in the layout of the
+        All of the above as a JSON-serializable mapping in the layout of the
         settings file, with the defaults of this module filled in; loading it
         again gives equal settings. Defaults of block options are known only to the
         blocks: :func:`crunja.build` adds them, see :class:`crunja.Simulation`.
@@ -499,7 +499,7 @@ def _section(data: Mapping[str, Any], section: str) -> Mapping[str, Any]:
 class _Table:
     """One section of the settings, read key by key.
 
-    Unknown keys are reported first, because a misspelt key also shows up as a
+    Unknown keys are reported first, because a misspelled key also shows up as a
     missing one.
     """
 
@@ -618,7 +618,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
                 f"must be greater than x_min in {axis}: {b!r} <= {a!r}",
             )
 
-    table = _Table(data, "discretisation", ("diff", "time", "precision"))
+    table = _Table(data, "discretization", ("diff", "time", "precision"))
     diff = _string(table.take("diff"), table.where("diff"))
     time_stepper = _string(table.take("time"), table.where("time"))
     precision = _precision(table.take("precision", "single"), table.where("precision"))
@@ -692,7 +692,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         "equations": {"name": equations.name, **equations.options},
         "material": asdict(material),
         "geometry": asdict(geometry),
-        "discretisation": {"diff": diff, "time": time_stepper, "precision": precision},
+        "discretization": {"diff": diff, "time": time_stepper, "precision": precision},
         "parallelism": {"name": parallelism},
         "time": _given(time),
         "initial_condition": {

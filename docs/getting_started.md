@@ -77,8 +77,8 @@ ax.figure.savefig("pressure.png")
 :width: 100%
 ```
 
-*One run of crunja.* Blue: what crunja does; grey: building blocks, each at the step it
-implements; boxes without colour: files and folders.
+*One run of crunja.* Blue: what crunja does; gray: building blocks, each at the step it
+implements; boxes without color: files and folders.
 
 1. crunja reads the settings, looks up the building blocks they name, and makes the
    grid, the parameters of the equations, the initial state $q^0$ and the time step
@@ -94,7 +94,7 @@ implements; boxes without colour: files and folders.
 ## The settings file
 
 The file is written in [TOML](https://toml.io). An unknown section or key is an error,
-so a misspelt one is never ignored. Units are SI units. The directions are `x1`, `x2` and
+so a misspelled one is never ignored. Units are SI units. The directions are `x1`, `x2` and
 `x3`; a direction with one grid point is not computed, which gives 2D and 1D runs.
 
 ### `[equations]`
@@ -125,7 +125,7 @@ The background state. Two of `rho0`, `p0` and `c0` determine the third through
 The spacing is `(x_max - x_min) / n`: in a periodic box, `x_max` is the same point as
 `x_min` and is not counted twice.
 
-### `[discretisation]`
+### `[discretization]`
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -137,7 +137,7 @@ The spacing is `(x_max - x_min) / n`: in a periodic box, `x_max` is the same poi
 
 | Key | Meaning | Default |
 |---|---|---|
-| `name` | how points at the edge of the grid get their neighbours: `single`, on one device | `"single"` |
+| `name` | how points at the edge of the grid get their neighbors: `single`, on one device | `"single"` |
 
 ### `[filter]`
 
@@ -163,7 +163,7 @@ Give either `dt` or `cfl`, not both.
 | Key | Meaning | Default |
 |---|---|---|
 | `name` | the initial state: `gauss_pulse` | required |
-| `center` | centre of the pulse in m | the middle of the box |
+| `center` | center of the pulse in m | the middle of the box |
 | `amplitude` | in Pa | 10 |
 | `gauss_width` | width of the pulse in grid spacings | 10 |
 

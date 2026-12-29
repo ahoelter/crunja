@@ -113,10 +113,10 @@ def add_command(commands: "argparse._SubParsersAction[Any]") -> None:
         "--at", type=float, help="position of the plane in m; default: the middle"
     )
     parser.add_argument(
-        "--vmax", type=float, help="colours from -vmax to vmax; default: largest value"
+        "--vmax", type=float, help="colors from -vmax to vmax; default: largest value"
     )
     parser.add_argument(
-        "--cmap", default="RdBu_r", help="colour map; default: %(default)s"
+        "--cmap", default="RdBu_r", help="color map; default: %(default)s"
     )
     parser.add_argument("--latex", action="store_true", help="draw the text with LaTeX")
     parser.add_argument(

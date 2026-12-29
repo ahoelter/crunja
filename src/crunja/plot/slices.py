@@ -85,19 +85,19 @@ def plot_slice(
         ``x_min``. By default the middle of the box. For a direction with one grid
         point, its plane is shown, so the default shows a 2D run.
     vmax : float, optional
-        The colours span ``-vmax`` to ``vmax``. By default the largest absolute finite
-        value in the plane, so zero is the middle of the colour map; 1 for a plane
+        The colors span ``-vmax`` to ``vmax``. By default the largest absolute finite
+        value in the plane, so zero is the middle of the color map; 1 for a plane
         that is zero.
     cmap : str or Colormap, optional
-        The colour map, ``RdBu_r`` (blue, white, red) by default.
+        The color map, ``RdBu_r`` (blue, white, red) by default.
     ax : matplotlib.axes.Axes, optional
         The axes to draw into; by default a new figure, whose layout keeps title,
-        labels and colour bar apart.
+        labels and color bar apart.
 
     Returns
     -------
     matplotlib.axes.Axes
-        The axes with the plane and a colour bar. The title names the time in ms, the
+        The axes with the plane and a color bar. The title names the time in ms, the
         number of the snapshot and the position of the plane.
 
     Raises
@@ -121,7 +121,7 @@ def plot_slice(
     -----
     The whole snapshot of the field is read to show one plane.
 
-    The colour bar shows the symbol of the field, or its name, and its unit, both as
+    The color bar shows the symbol of the field, or its name, and its unit, both as
     LaTeX math. A name is shown as it is; a unit is math notation, so ``kg/m^3`` has a
     superscript. LaTeX may refuse other characters in names and units, such as ``&``,
     ``^`` or ``~`` in a name, or letters outside ASCII.
@@ -156,7 +156,7 @@ def plot_slice(
         vmax = float(np.abs(values).max()) or 1.0  # zero field: any range shows it
     if ax is None:
         _, ax = plt.subplots(layout="constrained")
-    # One cell per grid point, centred on it.
+    # One cell per grid point, centered on it.
     mesh = ax.pcolormesh(
         coordinates[across],
         coordinates[up],
