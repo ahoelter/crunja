@@ -10,7 +10,7 @@
 crunja is a finite-difference time-domain framework for acoustics and fluid dynamics,
 written in Python with [JAX](https://docs.jax.dev). The same code runs on CPUs and GPUs,
 and JAX can differentiate a whole simulation, which is the basis for gradient-based
-optimization.
+optimisation.
 
 The name stands for **C**ompressible **R**eactive **U**nsteady **N**avier-Stokes
 **J**ust-In-Time **A**utomatic-Differentiation. The Navier-Stokes equations are

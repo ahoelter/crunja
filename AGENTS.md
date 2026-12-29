@@ -54,9 +54,13 @@ minutes; while you work, run single files, such as `uv run pytest tests/test_dif
   (`# --- name ---`).
 - **Docstrings and comments:** the API reference is made from the docstrings, so they
   are in NumPy style and name units, defaults and errors. A short comment stands at
-  every computation one would show in a paper.
+  every computation one would show in a paper. Texts are in British spelling, such as
+  "optimisation" and "colour".
+- **Names:** abbreviations in class names are written in capitals (`RHS`, `IOSettings`).
+  Modules and constants are named by their content, not by the paper it comes from.
 - **Sources:** the docstring of a module names the publication of its method and the
-  equation or table used, unless it is a textbook method. The method is also listed in
+  equation or table used, unless it is a textbook method. Look the number up in the
+  publication; never cite it from memory. The method is also listed in
   `docs/references.md`, and the publication in `docs/references.bib`.
 
 ## Contributions
@@ -64,7 +68,8 @@ minutes; while you work, run single files, such as `uv run pytest tests/test_dif
 1. Open an issue first, or comment on an existing one. New runtime dependencies and
    changes to the workflows in `.github/` need the maintainer's agreement there.
 2. Make one branch and one small pull request per issue, with `Closes #n` in its text.
-3. Write the test first and see it fail.
+3. Write the test first and see it fail. A test of the terminal output looks for a line
+   by its content, never by its position, so that lines can be added later.
 4. Leave the existing tests as they are: new code passes the tests on `main` without
    editing, weakening, skipping or deleting one. New tests are welcome. If an existing
    test looks wrong, say so in the issue or the pull request; it is changed only with

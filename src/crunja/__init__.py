@@ -1,4 +1,4 @@
-"""Finite-difference time-domain framework with gradient-based optimization.
+"""Finite-difference time-domain framework with gradient-based optimisation.
 
 crunja is a Python/JAX version of the Fortran toolkit CRUNA. Remarks such as "as
 CRUNA's ``main/computation_direct.f90``" compare the two codes; they are not needed to
