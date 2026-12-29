@@ -4,11 +4,17 @@ The first derivative at point ``i`` along an axis with spacing ``dx`` is::
 
     df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
 
-with the standard coefficients ``c_k`` [1]_, [2]_. The stencil uses integer weights
-and one division, for order 6 ``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with
-``d_k = f_{i+k} - f_{i-k}``; the differences are formed first, so the result is exactly
-zero for a constant field. The neighbours beyond the ends of the axis come from the
-edge layer. Along an inactive axis (one grid point) the derivative is zero.
+with the standard coefficients [1]_, [2]_::
+
+    order 2:  c = 1/2
+    order 4:  c = 2/3, -1/12
+    order 6:  c = 3/4, -3/20, 1/60
+
+The stencil uses integer weights and one division, for order 6
+``(45 d_1 - 9 d_2 + d_3) / (60 dx)`` with ``d_k = f_{i+k} - f_{i-k}``; the differences
+are formed first, so the result is exactly zero for a constant field. The neighbours
+beyond the ends of the axis come from the edge layer. Along an inactive axis (one grid
+point) the derivative is zero.
 
 Compared with CRUNA: the stencils are its ``diff_x*_core_o2_e_c_p`` and
 ``diff_pen_core_o{4,6}_e_c_p``, with the same integer weights. The results are equal
@@ -37,7 +43,7 @@ from crunja.geometry import Grid
 from crunja.parallelism import FillEdge, check_axis, check_width
 from crunja.registry import register
 
-__all__ = ["central_coefficients", "make_diff_o2", "make_diff_o4", "make_diff_o6"]
+__all__ = ["make_diff_o2", "make_diff_o4", "make_diff_o6"]
 
 # order -> (integer weights of d_1 .. d_w, common denominator);
 # Hölter et al. (2024), eqs. (A1) to (A3)
@@ -55,38 +61,8 @@ _WEIGHTS: dict[int, tuple[tuple[int, ...], int]] = {
 _KAPPA_MAX = {2: 1.0, 4: 1.3722219798033597, 6: 1.5859783962656395}
 
 
-def _weights(order: int) -> tuple[tuple[int, ...], int]:
-    if not isinstance(order, int) or order not in _WEIGHTS:  # refuses 6.0, equal to 6
-        raise ValueError(f"order must be 2, 4 or 6, not {order!r}")
-    return _WEIGHTS[order]
-
-
-def central_coefficients(order: int) -> tuple[float, ...]:
-    """Return the coefficients of the explicit central first derivative.
-
-    Parameters
-    ----------
-    order : int
-        Order of accuracy: 2, 4 or 6.
-
-    Returns
-    -------
-    tuple of float
-        ``c_1, ..., c_w`` with ``w = order // 2``, such that
-        ``df_i ≈ Σ_k c_k (f_{i+k} - f_{i-k}) / dx``: ``(1/2,)``,
-        ``(2/3, -1/12)`` and ``(3/4, -3/20, 1/60)``.
-
-    Raises
-    ------
-    ValueError
-        If ``order`` is not 2, 4 or 6.
-    """
-    weights, denominator = _weights(order)
-    return tuple(w / denominator for w in weights)
-
-
 def _make_diff(order: int, grid: Grid, fill_edge: FillEdge) -> Diff:
-    weights, denominator = _weights(order)
+    weights, denominator = _WEIGHTS[order]
     width = len(weights)
     check_width(grid, width)
 

@@ -8,6 +8,5 @@ A ``diff`` block makes the derivative operator of a grid. Built-in blocks:
 
 from crunja.diff import explicit_central
 from crunja.diff.base import Diff
-from crunja.diff.explicit_central import central_coefficients
 
-__all__ = ["Diff", "central_coefficients", "explicit_central"]
+__all__ = ["Diff", "explicit_central"]

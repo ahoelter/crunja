@@ -8,10 +8,10 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from helpers.exact import plane_wave
+from helpers.stencils import CENTRAL_COEFFICIENTS
 
 import crunja
 from crunja import registry
-from crunja.diff import central_coefficients
 from crunja.diff.explicit_central import make_diff_o2, make_diff_o4, make_diff_o6
 from crunja.filter.pade_central import make_explicit_filter_o6
 from crunja.parallelism.single import make_fill_edge
@@ -128,7 +128,7 @@ def odd_even_block(axis, amplitude=1.0):
 def stencil_limit(order, spacings):
     """Largest stable c0 dt of RK4 with a central stencil on the given spacings."""
     theta = np.linspace(0.0, math.pi, 200_001)
-    c = central_coefficients(order)
+    c = CENTRAL_COEFFICIENTS[order]
     kappa = max(2 * sum(ck * np.sin(k * theta) for k, ck in enumerate(c, 1)))
     return SIGMA_RK4 / (kappa * math.sqrt(sum(1 / dx**2 for dx in spacings)))
 
@@ -422,7 +422,7 @@ def test_block_without_stability_data_is_only_reported(minimal_settings, caplog)
 def test_max_modified_wavenumber_of_the_central_stencils(make, order, expected):
     # The largest value of 2 Σ_k c_k sin(k θ), recomputed from the coefficients.
     theta = np.linspace(0.0, math.pi, 2_000_001)
-    c = central_coefficients(order)
+    c = CENTRAL_COEFFICIENTS[order]
     recomputed = max(2 * sum(ck * np.sin(k * theta) for k, ck in enumerate(c, 1)))
     assert make.max_modified_wavenumber == pytest.approx(recomputed, abs=1e-10)
     assert make.max_modified_wavenumber == pytest.approx(expected, abs=1e-5)
