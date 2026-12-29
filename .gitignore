@@ -6,6 +6,7 @@ dist/
 build/
 *.egg-info/
 docs/_build/
+docs/generated/
 
 # Simulation output
 output/

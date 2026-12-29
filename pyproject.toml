@@ -21,7 +21,14 @@ classifiers = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
-docs = ["sphinx", "pydata-sphinx-theme", "numpydoc", "myst-parser"]
+docs = [
+    "sphinx>=9",
+    "pydata-sphinx-theme",
+    "numpydoc",
+    "myst-parser",
+    "sphinx-design",
+    "sphinxcontrib-bibtex",
+]
 cuda12 = ["jax[cuda12]"]
 cuda13 = ["jax[cuda13]"]
 

@@ -1,6 +1,6 @@
 """Explicit central differences of order 2, 4 and 6 on a periodic grid.
 
-The first derivative at point ``i`` along an axis with spacing ``dx`` is
+The first derivative at point ``i`` along an axis with spacing ``dx`` is::
 
     df_i = Σ_k c_k (f_{i+k} - f_{i-k}) / dx,   k = 1, ..., order / 2,
 
@@ -17,7 +17,7 @@ with one point CRUNA uses an empty stencil, which also gives zero.
 
 References
 ----------
-.. [1] A. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
+.. [1] A. B. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
    discretization for room acoustic simulation based on the non-linear Euler
    equations", Acta Acustica 8, 75 (2024), https://doi.org/10.1051/aacus/2024071.
    Appendix, eqs. (A1) to (A3).

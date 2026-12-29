@@ -27,7 +27,7 @@ For a right-hand side with imaginary eigenvalues, such as central differences in
 periodic box, the largest eigenvalue is ``s_max κ_max sqrt(Σ 1/dx_i²)``, with
 ``s_max`` the largest signal speed, ``κ_max`` the largest modified wavenumber of the
 derivative stencil times ``dx`` and the sum over the active axes. The time step is
-stable up to
+stable up to::
 
     dt_max = σ / (s_max κ_max sqrt(Σ 1/dx_i²)),
 

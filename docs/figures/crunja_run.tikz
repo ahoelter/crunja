@@ -1,0 +1,41 @@
+\begin{tikzpicture}
+	\begin{pgfonlayer}{nodelayer}
+		\node [style={frame_loop}] (18) at (3.3, -2) {};
+		\node [style=rectangle] (0) at (-18.5, 0) {settings file \\ \texttt{settings.toml}};
+		\node [style={rect_light_blue}] (1) at (-11, 0) {assemble the run: grid, \\ parameters, CFL check};
+		\node [style={rect_light_blue}] (2) at (-0.5, 0) {time stepper \\ $q^{n} \rightarrow q^{n+1}$};
+		\node [style={rect_light_blue}] (3) at (7.5, 0) {filter in \\ $x_1$, $x_2$, $x_3$};
+		\node [style={rect_light_blue}] (4) at (16.5, 0) {check the fields, \\ report progress};
+		\node [style=rectangle] (5) at (24.8, 0) {run folder \\ HDF5 file};
+		\node [style={rect_light_blue}] (6) at (24.8, -4) {read, plot};
+		\node [style={rect_light_blue}] (7) at (-0.5, -4) {right-hand side \\ $\partial_t q = \mathrm{rhs}(q)$};
+		\node [style={rect_grey}] (8) at (-11, 4) {\texttt{initial\_condition}};
+		\node [style={rect_grey}] (9) at (-0.5, 4) {\texttt{time}};
+		\node [style={rect_grey}] (10) at (7.5, 4) {\texttt{filter}};
+		\node [style={rect_grey}] (11) at (-5, -8) {\texttt{equations}};
+		\node [style={rect_grey}] (12) at (4, -8) {\texttt{diff}};
+		\node [style=rectangle] (13) at (-18.5, 4) {case folder \\ own building blocks};
+		\node [style=label] (14) at (-6.1, 0.6) {$q^{0}$, $\Delta t$};
+		\node [style=label] (15) at (3.5, -2.2) {next step};
+		\node [style=label] (16) at (21.1, 0.6) {snapshot};
+		\node [style=label] (19) at (7.3, -4.8) {compiled loop over $N$ steps};
+		\node [style=label] (20) at (15.6, -2.7) {next $N$ steps};
+	\end{pgfonlayer}
+	\begin{pgfonlayer}{edgelayer}
+		\draw [style=edging] (0) to (1);
+		\draw [style=edging] (1) to (2);
+		\draw [style=edging] (2) to (3);
+		\draw [style=edging] (3) to (4);
+		\draw [style=edging] (4) to (5);
+		\draw [style=edging] (5) to (6);
+		\draw [style=edging] (8) to (1);
+		\draw [style=edging] (9) to (2);
+		\draw [style=edging] (10) to (3);
+		\draw [style=edging] (11) to (7);
+		\draw [style=edging] (12) to (7);
+		\draw [style={edging_both}] (7) to (2);
+		\draw [style=edging] (13) to (1);
+		\draw [style=edging, in=-30, out=-150, looseness=0.75] (3) to (2);
+		\draw [style=edging, in=0, out=-90, looseness=0.9] (4) to (18);
+	\end{pgfonlayer}
+\end{tikzpicture}

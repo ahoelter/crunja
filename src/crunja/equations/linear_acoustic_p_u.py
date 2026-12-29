@@ -1,7 +1,7 @@
 """Linear acoustic equations for pressure and velocity.
 
 Without flow and with a constant background state, the linear acoustic equations
-are [1]_, eq. (2),
+are [1]_, eq. (2)::
 
     ∂p/∂t   = -rho0 c0² (∂u_1/∂x_1 + ∂u_2/∂x_2 + ∂u_3/∂x_3),
     ∂u_i/∂t = -(1 / rho0) ∂p/∂x_i,   i = 1, 2, 3,
@@ -20,7 +20,7 @@ and force terms, evaluated in the same order. CRUNA computes
 
 References
 ----------
-.. [1] A. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
+.. [1] A. B. Hölter, S. Weinzierl and M. Lemke, "Finite difference time domain
    discretization for room acoustic simulation based on the non-linear Euler
    equations", Acta Acustica 8, 75 (2024), https://doi.org/10.1051/aacus/2024071.
    Eq. (2).
