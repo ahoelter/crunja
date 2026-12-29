@@ -40,22 +40,6 @@ from crunja.simulation import (
 __all__ = ["add_command"]
 
 
-def add_command(commands: "argparse._SubParsersAction[Any]") -> None:
-    """Add the command ``run`` to the commands of ``crunja``."""
-    parser = commands.add_parser(
-        "run",
-        help="run a case from its settings file",
-        description="Run a case from its settings file and write its output folder.",
-    )
-    parser.add_argument(
-        "settings",
-        nargs="?",
-        default="settings.toml",
-        help="settings file in TOML; by default %(default)s in the current folder",
-    )
-    parser.set_defaults(command=lambda arguments: _run(arguments.settings))
-
-
 def _show_warning(message: Warning | str, *args: Any, **kwargs: Any) -> None:
     """Print a warning as one line, without the place in the code."""
     print(f"warning: {message}", file=sys.stderr, flush=True)
@@ -119,3 +103,19 @@ def _run(file: str) -> int:
         error(err)
         return 1
     return 0
+
+
+def add_command(commands: "argparse._SubParsersAction[Any]") -> None:
+    """Add the command ``run`` to the commands of ``crunja``."""
+    parser = commands.add_parser(
+        "run",
+        help="run a case from its settings file",
+        description="Run a case from its settings file and write its output folder.",
+    )
+    parser.add_argument(
+        "settings",
+        nargs="?",
+        default="settings.toml",
+        help="settings file in TOML; by default %(default)s in the current folder",
+    )
+    parser.set_defaults(command=lambda arguments: _run(arguments.settings))

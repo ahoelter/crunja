@@ -156,6 +156,13 @@ def _output_error(folder: Path, err: OSError) -> SettingsError:
     return SettingsError(f"io.directory: cannot write to {str(folder)!r}: {reason}")
 
 
+def _output_exists(file: Path) -> OutputExistsError:
+    return OutputExistsError(
+        f"{str(file)!r} exists and io.overwrite is false; choose another io.directory "
+        "or remove the file"
+    )
+
+
 def _output_folder(output: OutputFormat, io: IOSettings) -> Path:
     """Return the folder of the output, made if needed.
 
@@ -176,13 +183,6 @@ def _output_folder(output: OutputFormat, io: IOSettings) -> Path:
     if refused:
         raise _output_exists(file)
     return folder
-
-
-def _output_exists(file: Path) -> OutputExistsError:
-    return OutputExistsError(
-        f"{str(file)!r} exists and io.overwrite is false; choose another io.directory "
-        "or remove the file"
-    )
 
 
 def _check_own(own: int, file: Path, step: int) -> None:

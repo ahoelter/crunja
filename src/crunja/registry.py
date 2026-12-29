@@ -103,6 +103,28 @@ def register(kind: str, name: str, *, overwrite: bool = False) -> Callable[[T], 
     return decorator
 
 
+def available(kind: str) -> tuple[str, ...]:
+    """Return the names registered for a kind, sorted.
+
+    Parameters
+    ----------
+    kind : str
+        Kind of the blocks, one of :data:`~crunja.registry.KINDS`.
+
+    Returns
+    -------
+    tuple of str
+        Sorted names of the registered blocks of this kind.
+
+    Raises
+    ------
+    ValueError
+        If `kind` is not one of :data:`~crunja.registry.KINDS`.
+    """
+    _check_kind(kind)
+    return tuple(sorted(_REGISTRY[kind]))
+
+
 def get(kind: str, name: str) -> Any:
     """Return the building block registered under a kind and a name.
 
@@ -128,25 +150,3 @@ def get(kind: str, name: str) -> Any:
         names = ", ".join(available(kind)) or "none"
         raise UnknownBlockError(f"no {kind} block named {name!r}; available: {names}")
     return _REGISTRY[kind][name]
-
-
-def available(kind: str) -> tuple[str, ...]:
-    """Return the names registered for a kind, sorted.
-
-    Parameters
-    ----------
-    kind : str
-        Kind of the blocks, one of :data:`~crunja.registry.KINDS`.
-
-    Returns
-    -------
-    tuple of str
-        Sorted names of the registered blocks of this kind.
-
-    Raises
-    ------
-    ValueError
-        If `kind` is not one of :data:`~crunja.registry.KINDS`.
-    """
-    _check_kind(kind)
-    return tuple(sorted(_REGISTRY[kind]))
