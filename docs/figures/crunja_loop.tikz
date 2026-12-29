@@ -11,7 +11,7 @@
 		\node [style={rect_planned}] (8) at (10, -3) {convergence};
 		\node [style={rect_planned}] (10) at (-13, -3) {initial guess};
 		\node [style={rect_planned}] (11) at (17, -1.75) {data-driven \\ numerical twin};
-		\node [style={rect_planned}] (12) at (16.25, -4.25) {optimised \\ setup};
+		\node [style={rect_planned}] (12) at (16.25, -4.25) {optimized \\ setup};
 	\end{pgfonlayer}
 	\begin{pgfonlayer}{edgelayer}
 		\draw [style=edging] (1) to (0);

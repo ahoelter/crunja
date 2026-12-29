@@ -4,7 +4,7 @@ crunja is a finite-difference time-domain framework for acoustics and fluid dyna
 written in Python with [JAX](https://docs.jax.dev). It is a new version of the Fortran
 toolkit [CRUNA](https://github.com/cruna-toolkit/public). The same code runs on CPUs and
 GPUs, and JAX can differentiate a whole simulation, which is the basis for
-gradient-based optimisation.
+gradient-based optimization.
 
 crunja is at an early stage. Version 0.1.0 computes linear acoustics in a box that is
 periodic in every direction. The
@@ -56,13 +56,13 @@ Report an error or suggest a feature.
 
 ```{image} _static/crunja_loop_light.svg
 :class: only-light mb-3
-:alt: The loop of a gradient-based optimisation with crunja
+:alt: The loop of a gradient-based optimization with crunja
 :width: 100%
 ```
 
 ```{image} _static/crunja_loop_dark.svg
 :class: only-dark mb-3
-:alt: The loop of a gradient-based optimisation with crunja
+:alt: The loop of a gradient-based optimization with crunja
 :width: 100%
 ```
 

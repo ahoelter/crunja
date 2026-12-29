@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "crunja"
 dynamic = ["version"]
-description = "Finite-difference time-domain framework with gradient-based optimisation for acoustics and fluid dynamics"
+description = "Finite-difference time-domain framework with gradient-based optimization for acoustics and fluid dynamics"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]

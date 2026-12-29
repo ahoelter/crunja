@@ -54,10 +54,10 @@ minutes; while you work, run single files, such as `uv run pytest tests/test_dif
   (`# --- name ---`).
 - **Docstrings and comments:** the API reference is made from the docstrings, so they
   are in NumPy style and name units, defaults and errors. A short comment stands at
-  every computation one would show in a paper. Texts are in British spelling, such as
-  "optimisation" and "colour".
+  every computation one would show in a paper.
 - **Names:** abbreviations in class names are written in capitals (`RHS`, `IOSettings`).
   Modules and constants are named by their content, not by the paper it comes from.
+- **Spelling:** American in names and texts, such as "optimization", "center" and "color".
 - **Sources:** the docstring of a module names the publication of its method and the
   equation or table used, unless it is a textbook method. Look the number up in the
   publication; never cite it from memory. The method is also listed in
