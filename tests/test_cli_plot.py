@@ -28,7 +28,7 @@ def results(tmp_path_factory):
         {
             "equations": {"name": "linear_acoustic_p_u"},
             "geometry": {"n": [8, 6, 4], "x_min": [0, 0, 0], "x_max": [1, 0.6, 0.4]},
-            "discretisation": {"diff": "explicit_central_o2", "time": "rk4"},
+            "discretization": {"diff": "explicit_central_o2", "time": "rk4"},
             "time": {"steps": 2, "cfl": 0.5},
             "initial_condition": {"name": "gauss_pulse", "gauss_width": 1.0},
             "io": {"directory": str(folder / "run"), "snapshot_every": 1},
@@ -193,7 +193,7 @@ def test_folder_without_results(capsys, folder):
     assert "cannot read" not in err  # nothing is damaged, there is nothing
 
 
-def test_unknown_colour_map(results, capsys):
+def test_unknown_color_map(results, capsys):
     assert main(["plot_slice", str(results), "--cmap", "no_such_map"]) == 2
     out, err = capsys.readouterr()
     assert out == "" and err.startswith("error: ") and "no_such_map" in err

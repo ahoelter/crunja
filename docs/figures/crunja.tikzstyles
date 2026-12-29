@@ -5,7 +5,7 @@
 
 % Node styles
 \tikzstyle{rectangle}=[fill=white, draw=black, text=black, shape=rectangle, minimum width=1cm, minimum height=0.8cm, align=center, rounded corners=0.1cm, font={\small}]
-\tikzstyle{rect_grey}=[fill={rgb,255: red,217; green,217; blue,217}, draw=black, text=black, shape=rectangle, minimum width=1cm, minimum height=0.8cm, align=center, rounded corners=0.1cm, font={\small}]
+\tikzstyle{rect_gray}=[fill={rgb,255: red,217; green,217; blue,217}, draw=black, text=black, shape=rectangle, minimum width=1cm, minimum height=0.8cm, align=center, rounded corners=0.1cm, font={\small}]
 \tikzstyle{rect_light_blue}=[fill={rgb,255: red,173; green,216; blue,230}, draw=black, text=black, shape=rectangle, minimum width=1cm, minimum height=0.8cm, align=center, rounded corners=0.1cm, font={\small}]
 \tikzstyle{rect_light_red}=[fill={rgb,255: red,250; green,160; blue,160}, draw=black, text=black, shape=rectangle, minimum width=1cm, minimum height=0.8cm, align=center, rounded corners=0.1cm, font={\small}]
 \tikzstyle{circle}=[fill=white, draw=black, text=black, shape=circle, align=center, minimum size=0.5cm, font={\small}]

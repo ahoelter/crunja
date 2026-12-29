@@ -74,8 +74,8 @@ belongs to ``n dt``."""
 # not need it, run looks it up.
 _KEYS = {
     "equations": "equations.name",
-    "diff": "discretisation.diff",
-    "time": "discretisation.time",
+    "diff": "discretization.diff",
+    "time": "discretization.time",
     "parallelism": "parallelism.name",
     "filter": "filter.name",
     "initial_condition": "initial_condition.name",

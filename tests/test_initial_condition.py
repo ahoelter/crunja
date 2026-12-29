@@ -47,7 +47,7 @@ def test_is_registered():
 
 
 def test_peak_value_and_position(precision):
-    # The centre (0.5, 0.5, 0.5) is a grid node of n = 96: the maximum is the
+    # The center (0.5, 0.5, 0.5) is a grid node of n = 96: the maximum is the
     # amplitude there, and one sigma away along x1 the value is amplitude / e.
     grid = grid_of((96, 96, 96), apply_precision(precision))
     p = np.asarray(quiet(grid)["pressure"], np.float64)
@@ -60,7 +60,7 @@ def test_peak_value_and_position(precision):
 
 
 def test_defaults():
-    # amplitude 10, gauss_width 10, centre in the middle of the box.
+    # amplitude 10, gauss_width 10, center in the middle of the box.
     grid = grid_of(
         (40, 40, 40), np.float32, x_min=(-1.0, 0.0, 2.0), x_max=(1.0, 2.0, 4.0)
     )
@@ -105,8 +105,8 @@ def test_sigma_uses_largest_spacing():
     grid = grid_of((96, 96, 48))
     p = np.asarray(quiet(grid)["pressure"], np.float64)
     sigma = 10 / 48
-    centre = (48, 48, 24)
-    assert p[centre] == pytest.approx(10.0, rel=1e-6)
+    center = (48, 48, 24)
+    assert p[center] == pytest.approx(10.0, rel=1e-6)
     # Points at the same physical distance 10/48 along x1 (20 nodes) and x3 (10 nodes).
     assert p[48 + 20, 48, 24] == pytest.approx(10.0 * math.exp(-1.0), rel=1e-5)
     assert p[48, 48, 24 + 10] == pytest.approx(10.0 * math.exp(-1.0), rel=1e-5)
@@ -114,8 +114,8 @@ def test_sigma_uses_largest_spacing():
 
 
 def test_periodic_distance():
-    # Centre at x_min: the first node and the last node along x1 lie one spacing
-    # from the centre on either side, so their values are equal.
+    # Center at x_min: the first node and the last node along x1 lie one spacing
+    # from the center on either side, so their values are equal.
     grid = grid_of((32, 32, 32))
     p = np.asarray(quiet(grid, options={"center": [0.0, 0.5, 0.5]})["pressure"])
     assert p[0, 16, 16] == pytest.approx(10.0, rel=1e-6)
@@ -123,7 +123,7 @@ def test_periodic_distance():
     assert p[2, 16, 16] == pytest.approx(p[-2, 16, 16], rel=1e-6)
 
 
-def test_centre_on_the_upper_corner_is_the_lower_corner():
+def test_center_on_the_upper_corner_is_the_lower_corner():
     grid = grid_of((32, 32, 32))
     a = np.asarray(quiet(grid, options={"center": [0.0, 0.5, 0.5]})["pressure"])
     b = np.asarray(quiet(grid, options={"center": [1.0, 0.5, 0.5]})["pressure"])
@@ -200,7 +200,7 @@ def test_needs_a_pressure_field():
 
 
 def test_pulse_in_2d(precision):
-    # n3 = 1: the pulse is a circle in x1, x2; the x3 entries of the centre, the
+    # n3 = 1: the pulse is a circle in x1, x2; the x3 entries of the center, the
     # spacing and the box length play no part (MDR-0021).
     dtype = apply_precision(precision)
     flat = grid_of((96, 96, 1), dtype)
@@ -236,13 +236,13 @@ def test_follows_the_position_of_the_pressure_field():
 
 def test_coordinates_agree_with_the_grid(precision):
     # The pulse is evaluated at the grid's coordinates: the maximum of a pulse
-    # centred on node i lies on node i.
+    # centered on node i lies on node i.
     dtype = apply_precision(precision)
     grid = grid_of((30, 20, 10), dtype, x_min=(0.1, -0.3, 2.0), x_max=(0.8, 1.1, 3.0))
     x1, x2, x3 = (np.asarray(x, np.float64) for x in coordinates(grid))
-    centre = [float(x1[7]), float(x2[13]), float(x3[4])]
+    center = [float(x1[7]), float(x2[13]), float(x3[4])]
     p = np.asarray(
-        quiet(grid, options={"center": centre, "gauss_width": 2})["pressure"]
+        quiet(grid, options={"center": center, "gauss_width": 2})["pressure"]
     )
     assert np.unravel_index(np.argmax(p), p.shape) == (7, 13, 4)
 
@@ -290,11 +290,11 @@ def test_follows_the_position_along_each_axis(axis):
     grid = grid_of((32, 32, 32))
     position = [0.0, 0.0, 0.0]
     position[axis] = 0.5
-    centre = [0.5, 0.5, 0.5]
-    centre[axis] += 0.5 / 32
+    center = [0.5, 0.5, 0.5]
+    center[axis] += 0.5 / 32
     shifted = (FieldSpec("pressure", tuple(position), "Pa"), *FIELDS[1:])
     p = np.asarray(
-        quiet(grid, equations=with_fields(shifted), options={"center": centre})[
+        quiet(grid, equations=with_fields(shifted), options={"center": center})[
             "pressure"
         ]
     )

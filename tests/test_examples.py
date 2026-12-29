@@ -136,9 +136,9 @@ def test_two_pulses_are_the_sum_of_two_pulses(tmp_path, blocks):
         del one["case"]
         expected = expected + build(one).initial_state["pressure"]
     # The example takes the plain distance, the built-in pulse the periodic one;
-    # they differ only far from the centres, where the pulse is below 1e-6.
+    # they differ only far from the centers, where the pulse is below 1e-6.
     np.testing.assert_allclose(two, expected, rtol=0, atol=1e-5)
-    # The centres lie between grid points of the small grid, so the peak is below 10 Pa.
+    # The centers lie between grid points of the small grid, so the peak is below 10 Pa.
     assert 9.0 < float(np.max(two)) <= 10.0
 
 
@@ -232,5 +232,5 @@ def test_two_pulses_in_2d(tmp_path, blocks):
     settings["geometry"]["n"] = [32, 32, 1]
     flat = np.asarray(build(settings).initial_state["pressure"])
     assert flat.shape == (32, 32, 1)
-    # The plane of the 3D pulses next to their centres, x3 = 0.5, is point 16.
+    # The plane of the 3D pulses next to their centers, x3 = 0.5, is point 16.
     np.testing.assert_allclose(flat[:, :, 0], full[:, :, 16], rtol=1e-6)

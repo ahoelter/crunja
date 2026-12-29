@@ -23,7 +23,7 @@ def case(minimal_settings):
     s = minimal_settings
     s["geometry"] = {"n": [16, 16, 16], "x_min": [0, 0, 0], "x_max": [1, 1, 1]}
     s["material"] = {"rho0": 1.2, "c0": 340.0}
-    s["discretisation"] = {
+    s["discretization"] = {
         "diff": "explicit_central_o6",
         "time": "rk4",
         "precision": "single",
@@ -70,7 +70,7 @@ EXPECTED = {
     "equations": ["linear_acoustic_p_u", "fields collocated"],
     "material": ["rho0 = 1.2 kg/m^3", "p0 = 99085.7 Pa", "c0 = 340 m/s", "gamma = 1.4"],
     "geometry": ["16 x 16 x 16 points", "dx = 0.0625 m", "box 0 to 1 m"],
-    "discretisation": [
+    "discretization": [
         "diff = explicit_central_o6",
         "time = rk4",
         "precision = single",
@@ -175,7 +175,7 @@ def test_all_fields_are_written_by_default(case):
     ("positions", "text"),
     [
         ({"velocity_1": (0.5, 0.0, 0.0)}, "fields staggered"),
-        # All fields at the centre of the cell: they still share their points.
+        # All fields at the center of the cell: they still share their points.
         (dict.fromkeys(("pressure", *VELOCITIES), (0.5,) * 3), "fields collocated"),
     ],
 )
@@ -217,7 +217,7 @@ def test_blocks_passed_directly_appear(case):
         return lambda field, axis: field
 
     lines = described(build(case, diff=my_diff, filter=my_filter))
-    assert "my_diff" in lines["discretisation"]
+    assert "my_diff" in lines["discretization"]
     assert "my_filter" in lines["filter"] and "every step" in lines["filter"]
 
 

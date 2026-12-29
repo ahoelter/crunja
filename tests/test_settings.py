@@ -34,7 +34,7 @@ n = [16, 16, 16]
 x_min = [0.0, 0.0, 0.0]
 x_max = [1.0, 1.0, 1.0]
 
-[discretisation]
+[discretization]
 diff = "explicit_central_o6"
 time = "rk4"
 precision = "single"
@@ -67,7 +67,7 @@ def without_optional_keys(settings):
     """Keep only what a settings file must contain."""
     for section in ("material", "parallelism", "filter", "io"):
         del settings[section]
-    del settings["discretisation"]["precision"]
+    del settings["discretization"]["precision"]
     return settings
 
 
@@ -258,7 +258,7 @@ def test_unknown_key_is_named(minimal_settings):
 
 
 @pytest.mark.parametrize(
-    "section", ["material", "geometry", "discretisation", "parallelism", "time", "io"]
+    "section", ["material", "geometry", "discretization", "parallelism", "time", "io"]
 )
 def test_unknown_key_is_named_in_every_typed_section(minimal_settings, section):
     minimal_settings[section]["typo"] = 1
@@ -266,7 +266,7 @@ def test_unknown_key_is_named_in_every_typed_section(minimal_settings, section):
         load_settings(minimal_settings)
 
 
-def test_misspelt_key_is_reported_as_unknown_not_as_missing(minimal_settings):
+def test_misspelled_key_is_reported_as_unknown_not_as_missing(minimal_settings):
     minimal_settings["geometry"]["nn"] = minimal_settings["geometry"].pop("n")
     with pytest.raises(SettingsError, match=re.escape("geometry.nn: unknown key")):
         load_settings(minimal_settings)
@@ -311,7 +311,7 @@ def test_unknown_section_is_named(minimal_settings):
         load_settings(minimal_settings)
 
 
-@pytest.mark.parametrize("section", ["equations", "geometry", "discretisation", "time"])
+@pytest.mark.parametrize("section", ["equations", "geometry", "discretization", "time"])
 def test_missing_section_is_named(minimal_settings, section):
     del minimal_settings[section]
     with pytest.raises(SettingsError, match=section):
@@ -323,7 +323,7 @@ def test_missing_section_is_named(minimal_settings, section):
     [
         ("geometry", "n"),
         ("geometry", "x_max"),
-        ("discretisation", "diff"),
+        ("discretization", "diff"),
         ("time", "steps"),
         ("equations", "name"),
         ("initial_condition", "name"),
@@ -349,8 +349,8 @@ def test_missing_key_is_named(minimal_settings, section, key):
         ("geometry", "n", [True, 8, 8]),
         ("geometry", "x_max", [1.0, 0.0, 1.0]),
         ("geometry", "x_min", "zero"),
-        ("discretisation", "precision", "half"),
-        ("discretisation", "diff", ""),
+        ("discretization", "precision", "half"),
+        ("discretization", "diff", ""),
         ("filter", "every", [1, -1, 1]),
         ("io", "overwrite", "yes"),
         ("io", "snapshot_every", 0),
@@ -430,7 +430,7 @@ def test_filter_every_as_one_value_applies_to_all_directions(
     assert s.resolved["filter"]["every"] == expected
 
 
-# --- immutable and serialisable
+# --- immutable and serializable
 
 
 def test_settings_are_immutable(minimal_settings):
@@ -480,13 +480,13 @@ def test_options_refuse_every_change(minimal_settings, change):
     assert dict(options) == {"center": (0.5, 0.5, 0.5)}
 
 
-def test_resolved_is_json_serialisable(minimal_settings):
+def test_resolved_is_json_serializable(minimal_settings):
     json.dumps(load_settings(minimal_settings).resolved)
 
 
 def test_resolved_holds_the_defaults(minimal_settings):
     r = load_settings(without_optional_keys(minimal_settings)).resolved
-    assert r["discretisation"]["precision"] == "single"
+    assert r["discretization"]["precision"] == "single"
     assert r["io"] == {
         "format": "hdf5",
         "directory": "output",

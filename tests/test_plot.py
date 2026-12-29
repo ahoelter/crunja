@@ -25,7 +25,7 @@ def settings(folder, n=(8, 6, 4), x_max=(1.0, 0.6, 0.4)):
     return {
         "equations": {"name": "linear_acoustic_p_u"},
         "geometry": {"n": list(n), "x_min": [0.0, 0.0, 0.0], "x_max": list(x_max)},
-        "discretisation": {"diff": "explicit_central_o2", "time": "rk4"},
+        "discretization": {"diff": "explicit_central_o2", "time": "rk4"},
         "time": {"steps": 2, "cfl": 0.5},
         "initial_condition": {
             "name": "gauss_pulse",
@@ -96,10 +96,10 @@ def test_plane_nearest_to_the_position(run_dir, data, normal, at, index):
 def test_mesh_lies_on_the_grid_points(run_dir, data, normal, across, up):
     ax = plot_slice(run_dir, normal=normal)
     corners = mesh_of(ax).get_coordinates()
-    centres_across = (corners[0, :-1, 0] + corners[0, 1:, 0]) / 2
-    centres_up = (corners[:-1, 0, 1] + corners[1:, 0, 1]) / 2
-    np.testing.assert_allclose(centres_across, getattr(data, across))
-    np.testing.assert_allclose(centres_up, getattr(data, up))
+    centers_across = (corners[0, :-1, 0] + corners[0, 1:, 0]) / 2
+    centers_up = (corners[:-1, 0, 1] + corners[1:, 0, 1]) / 2
+    np.testing.assert_allclose(centers_across, getattr(data, across))
+    np.testing.assert_allclose(centers_up, getattr(data, up))
     assert ax.get_aspect() == 1.0
 
 
@@ -124,7 +124,7 @@ def test_two_dimensional_run(tmp_path):
     assert "x_3 = 0" in plot_slice(run_dir, at=0.0).get_title()
 
 
-# --- colours --------------------------------------------------------------------------
+# --- colors ---------------------------------------------------------------------------
 
 
 def test_limits_are_symmetric(run_dir, data):
@@ -134,7 +134,7 @@ def test_limits_are_symmetric(run_dir, data):
     assert mesh.get_cmap().name == "RdBu_r"
 
 
-def test_fixed_limits_and_colour_map(run_dir):
+def test_fixed_limits_and_color_map(run_dir):
     mesh = mesh_of(plot_slice(run_dir, vmax=5.0, cmap="viridis"))
     assert (mesh.norm.vmin, mesh.norm.vmax) == (-5.0, 5.0)
     assert mesh.get_cmap().name == "viridis"
@@ -149,7 +149,7 @@ def test_field_that_is_zero(run_dir):
 # --- labels ---------------------------------------------------------------------------
 
 
-def test_colour_bar_names_symbol_and_unit(run_dir):
+def test_color_bar_names_symbol_and_unit(run_dir):
     ax = plot_slice(run_dir, "velocity_2")
     (bar,) = [a for a in ax.figure.axes if a is not ax]
     assert bar.get_ylabel() == r"$u_2\mathrm{~in~m/s}$"
@@ -258,7 +258,7 @@ def test_new_figure_without_axes(run_dir):
     before = plt.get_fignums()
     ax = plot_slice(run_dir)
     assert ax.figure.number not in before
-    # Title, labels and colour bar do not overlap.
+    # Title, labels and color bar do not overlap.
     engine = ax.figure.get_layout_engine()
     assert isinstance(engine, matplotlib.layout_engine.ConstrainedLayoutEngine)
 

@@ -28,7 +28,7 @@ def pulse_run(tmp_path, *, n, width, steps, precision):
             "equations": {"name": "linear_acoustic_p_u"},
             "material": {"rho0": 1.204, "p0": 101325.0, "gamma": 1.4},
             "geometry": {"n": list(n), "x_min": [0.0] * 3, "x_max": [1.0] * 3},
-            "discretisation": {
+            "discretization": {
                 "diff": "explicit_central_o6",
                 "time": "rk4",
                 "precision": precision,
@@ -59,15 +59,15 @@ def test_free_space_solution_limits():
     r = np.linspace(0.0, 0.5, 11)
     start = gauss_pulse_free_space(r, 0.0, **values)
     np.testing.assert_allclose(start, 10 * np.exp(-((r / 0.1) ** 2)), rtol=1e-13)
-    # The value at the centre is the limit of the formula next to it.
+    # The value at the center is the limit of the formula next to it.
     for t in (1e-4, 5e-4):
-        at_centre, next_to_it = gauss_pulse_free_space([0.0, 1e-6], t, **values)
-        assert at_centre == pytest.approx(next_to_it, abs=1e-7)
+        at_center, next_to_it = gauss_pulse_free_space([0.0, 1e-6], t, **values)
+        assert at_center == pytest.approx(next_to_it, abs=1e-7)
 
 
 @pytest.mark.parametrize("ct", [0.0, 0.25, 0.6])
 def test_exact_solutions_agree(ct):
-    # Unequal box lengths and a centre off the middle; at 0.6 the pulse has crossed the
+    # Unequal box lengths and a center off the middle; at 0.6 the pulse has crossed the
     # faces and the periodic images matter.
     box, center = (1.0, 1.2, 0.9), (0.4, 0.7, 0.45)
     x = [np.arange(n) * length / n for n, length in zip((12, 10, 9), box, strict=True)]
@@ -95,7 +95,7 @@ def test_gauss_pulse_matches_exact_solution(tmp_path, precision):
     # is five times that.
     assert np.max(np.abs(p - exact)) < 1.9e-5 * AMPLITUDE
 
-    # The pulse travels at the speed of sound: along +x1 from the centre the pressure is
+    # The pulse travels at the speed of sound: along +x1 from the center the pressure is
     # largest at the same grid point as in the exact solution, near the radius c0 t.
     peak, exact_peak = (int(np.argmax(f[48:, 48, 48])) for f in (p, exact))
     assert peak == exact_peak

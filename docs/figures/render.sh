@@ -8,8 +8,8 @@
 # tgheros and sfmath (sans) or lmodern (serif).
 # - Font: set here, not in the figure. sans fits the pages of the documentation;
 #   serif (Latin Modern) is for a paper, its files stay in docs/_build/figures/.
-# - Theme: the dark version is the same figure with other colours. Its style file is
-#   made here from crunja.tikzstyles by the colour table below, so sizes and shapes
+# - Theme: the dark version is the same figure with other colors. Its style file is
+#   made here from crunja.tikzstyles by the color table below, so sizes and shapes
 #   cannot drift apart. Neither version has a background.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,7 +26,7 @@ esac
 
 rgb() { printf '{rgb,255: red,%s; green,%s; blue,%s}' "$1" "$2" "$3"; }
 
-# light colour -> dark colour
+# light color -> dark color
 sed -e "s/draw=black/draw=$(rgb 230 230 230)/g" \
     -e "s/text=black/text=$(rgb 230 230 230)/g" \
     -e "s/fill=white/fill=$(rgb 38 43 51)/g" \
@@ -35,13 +35,13 @@ sed -e "s/draw=black/draw=$(rgb 230 230 230)/g" \
     -e "s/fill=$(rgb 217 217 217)/fill=$(rgb 74 79 87)/g" \
     -e "s/draw=$(rgb 110 110 110)/draw=$(rgb 154 160 166)/g" \
     "$here/crunja.tikzstyles" > "$out/dark.tikzstyles"
-# Every colour of the light file must be in the table above.
+# Every color of the light file must be in the table above.
 allowed="$(rgb 230 230 230)|$(rgb 38 43 51)|$(rgb 31 90 115)|$(rgb 138 58 58)|$(rgb 74 79 87)|$(rgb 154 160 166)"
 left="$(grep '^\\tikzstyle' "$out/dark.tikzstyles" \
         | grep -oE '(fill|draw|text)=(\{[^}]*\}|[a-z]+)' \
         | grep -vE "=(none|$allowed)\$" || true)"
 if [ -n "$left" ]; then
-  echo "colours without a dark counterpart in the table of render.sh:" >&2
+  echo "colors without a dark counterpart in the table of render.sh:" >&2
   echo "$left" | sort -u >&2
   exit 1
 fi

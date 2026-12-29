@@ -1,10 +1,10 @@
-"""The edge layer that stencils and filters read their neighbour values from.
+"""The edge layer that stencils and filters read their neighbor values from.
 
 A stencil works on the points of one device, so far the whole grid. Beyond the first
 and the last point along an axis it reads from an edge layer of ``width`` points on
 each side. Who fills the layer is a ``parallelism`` block: on one device with a
 periodic box, the layer holds the points from the opposite side; with several devices
-it will hold the points of the neighbouring device. The stencil code is the same in
+it will hold the points of the neighboring device. The stencil code is the same in
 both cases.
 """
 
@@ -64,7 +64,7 @@ def check_axis(grid: Grid, f: jax.Array, axis: object) -> int:
 def check_width(grid: Grid, width: int) -> None:
     """Check that every active axis of the grid has enough points for an edge layer.
 
-    A stencil or filter that reads ``width`` neighbours on each side needs at
+    A stencil or filter that reads ``width`` neighbors on each side needs at
     least ``2 * width + 1`` points along every active axis, so that one stencil
     reads no point twice in a periodic box. Inactive axes (one grid point, see
     ``Grid.active``) are skipped: no stencil or filter acts along them. Stencils
@@ -76,7 +76,7 @@ def check_width(grid: Grid, width: int) -> None:
     grid : Grid
         The grid.
     width : int
-        Number of neighbours on each side, >= 0.
+        Number of neighbors on each side, >= 0.
 
     Raises
     ------
@@ -90,7 +90,7 @@ def check_width(grid: Grid, width: int) -> None:
     the grid across devices adds its own check on the parts when it is built.
     """
     for name, n, active in zip(AXES, grid.n, grid.active, strict=True):
-        # A stencil reads w = width neighbours on each side, 2w + 1 points in all; with
+        # A stencil reads w = width neighbors on each side, 2w + 1 points in all; with
         # fewer points along the axis it would read some point twice in a periodic box.
         if active and n < 2 * width + 1:
             raise SettingsError(

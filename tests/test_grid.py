@@ -51,7 +51,7 @@ def test_grid_takes_the_dtype(precision):
     assert make_grid(UNIT_CUBE, dtype).dtype == dtype
 
 
-def test_grid_dtype_is_normalised():
+def test_grid_dtype_is_normalized():
     dtype = make_grid(UNIT_CUBE, "float32").dtype
     assert isinstance(dtype, np.dtype) and dtype == np.float32
 

@@ -9,11 +9,11 @@
 		\node [style=rectangle] (5) at (24.8, 0) {run folder \\ HDF5 file};
 		\node [style={rect_light_blue}] (6) at (24.8, -4) {read, plot};
 		\node [style={rect_light_blue}] (7) at (-0.5, -4) {right-hand side \\ $\partial_t q = \mathrm{rhs}(q)$};
-		\node [style={rect_grey}] (8) at (-11, 4) {\texttt{initial\_condition}};
-		\node [style={rect_grey}] (9) at (-0.5, 4) {\texttt{time}};
-		\node [style={rect_grey}] (10) at (7.5, 4) {\texttt{filter}};
-		\node [style={rect_grey}] (11) at (-5, -8) {\texttt{equations}};
-		\node [style={rect_grey}] (12) at (4, -8) {\texttt{diff}};
+		\node [style={rect_gray}] (8) at (-11, 4) {\texttt{initial\_condition}};
+		\node [style={rect_gray}] (9) at (-0.5, 4) {\texttt{time}};
+		\node [style={rect_gray}] (10) at (7.5, 4) {\texttt{filter}};
+		\node [style={rect_gray}] (11) at (-5, -8) {\texttt{equations}};
+		\node [style={rect_gray}] (12) at (4, -8) {\texttt{diff}};
 		\node [style=rectangle] (13) at (-18.5, 4) {case folder \\ own building blocks};
 		\node [style=label] (14) at (-6.1, 0.6) {$q^{0}$, $\Delta t$};
 		\node [style=label] (15) at (3.5, -2.2) {next step};

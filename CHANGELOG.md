@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (spacing `(x_max - x_min) / n`, end point excluded), and `crunja.state.zeros_state` the
   fields of a set of equations; every array has the configured floating-point type.
 - Edge layer: the `parallelism` block `single` fills the edge layer that stencils
-  read their neighbours from, periodically on one device;
+  read their neighbors from, periodically on one device;
   `crunja.parallelism.check_width` refuses a grid with too few points for a stencil
   and names the axis. An axis with a single grid point is inactive (`Grid.active`)
   and needs no layer, which allows 2D and 1D runs.

@@ -30,7 +30,7 @@ def case(minimal_settings, tmp_path):
     this one compiles fastest.
     """
     s = minimal_settings
-    s["discretisation"]["diff"] = "explicit_central_o2"
+    s["discretization"]["diff"] = "explicit_central_o2"
     del s["filter"]
     s["initial_condition"]["gauss_width"] = 1.5
     s["time"] = {"steps": 10, "cfl": 0.5}
@@ -57,7 +57,7 @@ def not_finite_from(n, dt, fields=("velocity_2",)):
 
 
 def test_run_writes_expected_snapshots(case, precision):
-    case["discretisation"]["precision"] = precision
+    case["discretization"]["precision"] = precision
     folder = run(case)
 
     assert folder == Path(case["io"]["directory"])
@@ -125,7 +125,7 @@ def test_run_accepts_file_mapping_and_settings(case, tmp_path, monkeypatch):
         n = [16, 16, 16]
         x_min = [0.0, 0.0, 0.0]
         x_max = [1.0, 1.0, 1.0]
-        [discretisation]
+        [discretization]
         diff = "explicit_central_o2"
         time = "rk4"
         precision = "single"
@@ -264,7 +264,7 @@ def not_finite_at_the_start(grid, equations, params, options):
 @pytest.mark.parametrize(
     ("change", "blocks", "error"),
     [
-        ({"discretisation": {"diff": "no_such_stencil"}}, {}, SettingsError),
+        ({"discretization": {"diff": "no_such_stencil"}}, {}, SettingsError),
         ({"io": {"format": "no_such_format"}}, {}, SettingsError),
         ({"io": {"fields": ["density"]}}, {}, SettingsError),
         ({}, {"initial_condition": not_finite_at_the_start}, FloatingPointError),
@@ -342,7 +342,7 @@ def test_initial_state_that_is_not_finite(case):
 def test_run_stops_on_blow_up(case):
     # Without a filter the scheme is stable up to the CFL number 1.030. At 1.05 the run
     # starts with a warning and grows until single precision overflows, before step 700.
-    case["discretisation"]["diff"] = "explicit_central_o6"
+    case["discretization"]["diff"] = "explicit_central_o6"
     case["time"] = {"steps": 2000, "cfl": 1.05}
     case["io"].update(snapshot_every=100, fields=["pressure"])
     with (

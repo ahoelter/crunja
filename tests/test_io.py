@@ -25,7 +25,7 @@ RUN_INFO = {"dt": 1.25e-5, "cfl": 0.5}
 def setup(minimal_settings, precision="single", fields=None):
     """Settings and a small grid with unequal sizes; ``fields`` sets ``io.fields``."""
     minimal_settings["geometry"]["n"] = [4, 5, 6]
-    minimal_settings["discretisation"]["precision"] = precision
+    minimal_settings["discretization"]["precision"] = precision
     if fields is None:
         del minimal_settings["io"]["fields"]
     else:

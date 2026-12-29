@@ -48,7 +48,7 @@ def settings(minimal_settings, folder, tmp_path):
     """Settings of a short run that names the case folder and its block ``mine``."""
     s = minimal_settings
     s["case"] = {"folder": str(folder)}
-    s["discretisation"]["diff"] = "explicit_central_o2"
+    s["discretization"]["diff"] = "explicit_central_o2"
     del s["filter"]
     s["initial_condition"] = {"name": "mine"}
     s["time"] = {"steps": 2, "cfl": 0.5}
@@ -95,7 +95,7 @@ name = "linear_acoustic_p_u"
 n = [16, 16, 16]
 x_min = [0.0, 0.0, 0.0]
 x_max = [1.0, 1.0, 1.0]
-[discretisation]
+[discretization]
 diff = "explicit_central_o2"
 time = "rk4"
 precision = "double"
@@ -291,7 +291,7 @@ def test_command_shows_a_wrong_folder_as_one_line(tmp_path, monkeypatch, capsys)
 case = { folder = "gauss_test" }
 equations = { name = "linear_acoustic_p_u" }
 geometry = { n = [16, 16, 16], x_min = [0, 0, 0], x_max = [1, 1, 1] }
-discretisation = { diff = "explicit_central_o2", time = "rk4" }
+discretization = { diff = "explicit_central_o2", time = "rk4" }
 time = { steps = 2, cfl = 0.5 }
 initial_condition = { name = "gauss_pulse" }
 """)

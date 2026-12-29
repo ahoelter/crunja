@@ -278,7 +278,7 @@ class CountingFill:
 
 
 @pytest.mark.parametrize(("name", "order", "make"), ORDERS)
-def test_reads_neighbours_from_the_edge_layer(name, order, make):
+def test_reads_neighbors_from_the_edge_layer(name, order, make):
     # With a filler that pads with a constant, the first point sees that constant
     # on its left: filtered f_0 = Σ_{n>=1} (a_n / 2) · 5 for f = 0.
     grid = make_grid(Geometry((16, 11, 1), (0.0,) * 3, (1.0,) * 3), np.float32)
