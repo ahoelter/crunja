@@ -5,9 +5,9 @@ import jax.numpy as jnp
 import jax.test_util
 import numpy as np
 import pytest
+from helpers.stencils import CENTRAL_COEFFICIENTS
 
 from crunja import registry
-from crunja.diff import central_coefficients
 from crunja.diff.explicit_central import make_diff_o2, make_diff_o4, make_diff_o6
 from crunja.geometry import coordinates, make_grid
 from crunja.parallelism.single import make_fill_edge
@@ -77,25 +77,6 @@ def test_keeps_shape_and_dtype(precision, name, order, make):
         assert df.shape == grid.n and df.dtype == grid.dtype
 
 
-def test_coefficients():
-    assert central_coefficients(2) == (1 / 2,)
-    assert central_coefficients(4) == (2 / 3, -1 / 12)
-    assert central_coefficients(6) == (3 / 4, -3 / 20, 1 / 60)
-
-
-@pytest.mark.parametrize("order", [2, 4, 6])
-def test_coefficients_are_consistent(order):
-    # A first derivative of a linear function is exact: 2 Σ k c_k = 1.
-    c = central_coefficients(order)
-    assert 2 * sum(k * ck for k, ck in enumerate(c, start=1)) == pytest.approx(1.0)
-
-
-@pytest.mark.parametrize("order", [8, 0, 3, -2, 6.0, True, "6"])
-def test_unknown_order(order):
-    with pytest.raises(ValueError, match="order"):
-        central_coefficients(order)
-
-
 @pytest.mark.parametrize(("name", "order", "make"), ORDERS)
 def test_is_registered(name, order, make):
     assert registry.get("diff", name) is make
@@ -158,7 +139,7 @@ def test_matches_reference(precision, name, order, make, axis):
     expected = (
         sum(
             c * (np.roll(f, -k, axis) - np.roll(f, k, axis)).astype(np.float64)
-            for k, c in enumerate(central_coefficients(order), start=1)
+            for k, c in enumerate(CENTRAL_COEFFICIENTS[order], start=1)
         )
         / grid.dx[axis]
     )
@@ -192,7 +173,7 @@ def test_reads_neighbours_from_the_edge_layer(name, order, make):
     f = jnp.zeros(grid.n, dtype=jnp.float32)
     df = np.asarray(diff(f, 0))
     w = order // 2
-    weights = central_coefficients(order)
+    weights = CENTRAL_COEFFICIENTS[order]
     dx = grid.dx[0]
     # first point: only f[-k] lies in the layer, so df = -Σ c_k * 5 / dx; last: +.
     np.testing.assert_allclose(df[0], -5.0 * sum(weights) / dx, rtol=1e-6)
