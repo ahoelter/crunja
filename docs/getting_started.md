@@ -3,7 +3,7 @@
 ## Installation
 
 crunja needs Python 3.12 or newer. Until the first release on PyPI, install it from the
-repository:
+repository, best in a virtual environment:
 
 ```bash
 pip install "crunja[plot] @ git+https://github.com/ahoelter/crunja"
