@@ -411,31 +411,10 @@ def _filter_every(value: Any) -> tuple[int, int, int]:
     return numbers
 
 
-class _Table:
-    """One section of the settings, read key by key.
-
-    Unknown keys are reported first, because a misspelt key also shows up as a
-    missing one.
-    """
-
-    def __init__(
-        self, data: Mapping[str, Any], section: str, known: tuple[str, ...]
-    ) -> None:
-        self._data = _section(data, section)
-        self.section = section
-        for key in self._data:
-            if key not in known:
-                _fail(self.where(key), f"unknown key; known keys: {', '.join(known)}")
-
-    def where(self, key: str) -> str:
-        return f"{self.section}.{key}"
-
-    def take(self, key: str, default: Any = _MISSING) -> Any:
-        if self._data.get(key) is not None:
-            return self._data[key]
-        if default is _MISSING:
-            _fail(self.where(key), "required key is missing")
-        return default
+def _precision(value: Any, where: str) -> str:
+    if not isinstance(value, str) or value not in PRECISIONS:
+        _fail(where, f"must be one of {', '.join(PRECISIONS)}, not {value!r}")
+    return value
 
 
 # --- background state -----------------------------------------------------------------
@@ -515,6 +494,33 @@ def _section(data: Mapping[str, Any], section: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         _fail(section, f"must be a table, not {value!r}")
     return value
+
+
+class _Table:
+    """One section of the settings, read key by key.
+
+    Unknown keys are reported first, because a misspelt key also shows up as a
+    missing one.
+    """
+
+    def __init__(
+        self, data: Mapping[str, Any], section: str, known: tuple[str, ...]
+    ) -> None:
+        self._data = _section(data, section)
+        self.section = section
+        for key in self._data:
+            if key not in known:
+                _fail(self.where(key), f"unknown key; known keys: {', '.join(known)}")
+
+    def where(self, key: str) -> str:
+        return f"{self.section}.{key}"
+
+    def take(self, key: str, default: Any = _MISSING) -> Any:
+        if self._data.get(key) is not None:
+            return self._data[key]
+        if default is _MISSING:
+            _fail(self.where(key), "required key is missing")
+        return default
 
 
 def _block(data: Mapping[str, Any], section: str, *, taken: str = "") -> BlockSpec:
@@ -723,12 +729,6 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
 
 
 # --- precision ------------------------------------------------------------------------
-
-
-def _precision(value: Any, where: str) -> str:
-    if not isinstance(value, str) or value not in PRECISIONS:
-        _fail(where, f"must be one of {', '.join(PRECISIONS)}, not {value!r}")
-    return value
 
 
 def apply_precision(precision: str) -> np.dtype[Any]:
