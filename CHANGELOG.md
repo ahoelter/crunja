@@ -122,7 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pulse on 100 and 128 points per direction); on a GPU the time is unchanged.
 - Verification: the Gaussian pulse agrees with its exact solution (Sakamoto, 2007) in 3D
   and 2D; the largest error on 96 points per direction is below 5e-6 of the amplitude.
-- Documentation: getting started with the settings file explained, the API reference
-  from the docstrings, the sources of the implemented methods, and two flowcharts, of
-  one run and of the optimization loop crunja is built for.
+- Documentation at <https://crunja.readthedocs.io>: getting started with the settings
+  file explained, the API reference from the docstrings, the sources of the implemented
+  methods, and two flowcharts, of one run and of the optimization loop crunja is built
+  for.
 - Tests marked `slow` are left out by default; `pytest -m ""` runs them all.

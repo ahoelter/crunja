@@ -120,6 +120,11 @@ html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 html_theme_options = {
     "github_url": "https://github.com/ahoelter/crunja",
+    "logo": {
+        "image_light": "_static/crunja_logo_black.png",
+        "image_dark": "_static/crunja_logo_white.png",
+        "text": "crunja",
+    },
     "show_prev_next": False,
 }
 html_show_sourcelink = False
