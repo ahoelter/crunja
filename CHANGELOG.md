@@ -109,6 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Timing: `benchmarks/gauss_pulse_timing.py` times the time loop on the available
   device, without the time to compile; it repeats the timed run and can append the result
   to a file, with the versions, the commit and the date.
+- Throughput: the README shows how many grid points crunja advances per second on two
+  GPUs and on a CPU node, next to CRUNA on the same kind of node, and how large a grid
+  fits. The measured values are in `benchmarks/results/`;
+  `benchmarks/throughput_figure.py` makes the figure and the table from them.
 - Summary of a run: before the first step `crunja.run` logs what it computes, one line
   per section of the settings stored with the run, with every block and every option it
   used; `crunja.describe` returns it as text, and `crunja run` adds the date, the host

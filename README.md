@@ -56,6 +56,50 @@ the settings and shows the same run from Python.
 On a CPU, JAX uses several cores by itself; a small grid may run on one. The settings
 file has no entry for this: `NPROC=4 crunja run` limits the computation to four threads.
 
+## Performance
+
+How many grid points one device advances by one time step per second, for a Gaussian
+pulse in a periodic cube. More is better.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ahoelter/crunja/main/docs/_static/throughput_dark.svg">
+    <img alt="Grid-point updates per second over the number of grid points, for crunja on two GPUs and for crunja and CRUNA on 192 CPU cores and on one core" src="https://raw.githubusercontent.com/ahoelter/crunja/main/docs/_static/throughput_light.svg" width="830">
+  </picture>
+</p>
+
+| Hardware | Code | Highest, single | Highest, double | Largest grid, single | Largest grid, double |
+|---|---|---|---|---|---|
+| NVIDIA H200 | crunja | 4.71 billion/s (256³) | 2.83 billion/s (192³) | 1024³ | 832³ |
+| NVIDIA A100 80 GB | crunja | 2.43 billion/s (256³) | 1.28 billion/s (192³) | 832³ | 704³ |
+| 2 × AMD EPYC 9654, all 192 cores | crunja | 151 million/s (1152³) | 79.2 million/s (1152³) | 1152³ (tested) | 1152³ (tested) |
+| 2 × AMD EPYC 9654, all 192 cores | CRUNA | 306 million/s (96³) | 155 million/s (96³) | 1152³ (tested) | 1152³ (tested) |
+| AMD EPYC 9654, one core | crunja | 25.0 million/s (96³) | 11.1 million/s (96³) | 576³ (tested) | 576³ (tested) |
+| AMD EPYC 9654, one core | CRUNA | 3.25 million/s (96³) | 2.61 million/s (96³) | 576³ (tested) | 576³ (tested) |
+
+Behind each value stands the grid it was measured on. The largest grid is the largest one
+that fitted into the memory of the GPU, of which JAX was allowed to use 95 %. On the CPU
+it is only the largest one tested.
+
+- **Case:** linear acoustics, explicit central differences and filter of order 6,
+  fourth-order Runge-Kutta method, filter after every step. Compiling and writing output
+  are not included. The best of three runs counts.
+- **Many CPU cores:** crunja uses them only partly. On 192 cores it is 2 to 9 times as fast
+  as on one core, and the three runs differ by 6 to 45 %.
+- **Compared with [CRUNA](https://github.com/cruna-toolkit/public)**, the Fortran toolkit
+  crunja comes from: on 192 cores CRUNA is faster on small grids, 6 times at 96³ and 1.5
+  times at 384³. At 576³ and 768³ they differ by less than a factor of 1.3, and at 1152³
+  crunja is 1.2 times (single precision) and 1.4 times (double precision) as fast. On one
+  core crunja is 4 to 8 times as fast.
+- **Different work in the filter:** both codes compute the same result, but CRUNA also
+  solves the equation system of the implicit filter, which crunja leaves out for the
+  explicit one. The time for this alone was not measured; all that follows the time
+  stepper, mainly the filter, takes 28 to 56 % of a step of CRUNA.
+
+Measured on 2026-12-30 with crunja at commit `8ee9732` and JAX 0.12.1. The
+[result files](https://github.com/ahoelter/crunja/tree/main/benchmarks/results) hold every
+run and describe how they were made.
+
 ## Working from a clone
 
 To read or change the code, clone the repository and install it with
