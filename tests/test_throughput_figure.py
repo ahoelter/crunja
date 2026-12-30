@@ -10,6 +10,8 @@ import pytest
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 RESULTS = sorted((REPOSITORY / "benchmarks" / "results").glob("*.jsonl"))
+# CRUNA with the implicit derivative: named in the README, not part of the figure.
+IMPLICIT = REPOSITORY / "benchmarks" / "results" / "implicit" / "cruna.jsonl"
 SCRIPT = REPOSITORY / "benchmarks" / "throughput_figure.py"
 
 
@@ -47,7 +49,9 @@ def result_line(**changes):
     return json.dumps(line | changes) + "\n"
 
 
-@pytest.mark.parametrize("path", RESULTS, ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "path", [*RESULTS, IMPLICIT], ids=lambda path: f"{path.parent.name}/{path.name}"
+)
 def test_published_results_are_consistent(path):
     for line in map(json.loads, path.read_text().splitlines()):
         n1, n2, n3 = line["n"]
@@ -149,12 +153,18 @@ def test_readme_text_agrees_with_the_results():
     one = ratios(core, cruna_core, 96, 192, 384, 576)
     assert f"On one core crunja is {min(one):.0f} to {max(one):.0f} times" in text
 
-    rest = [
-        100 * (1 - min(line["time_stepper_seconds"]) / min(line["seconds"]))
-        for line in lines
-        if line["code"] == "CRUNA"
-    ]
-    assert f"takes {min(rest):.0f} to {max(rest):.0f} % of a step of CRUNA" in text
+    longer = {"192 cores": [], "1 core": []}
+    for line in map(json.loads, IMPLICIT.read_text().splitlines()):
+        assert line["derivative"] == "implicit"
+        cores = line["label"].split(", ")[-1]
+        explicit = speed[cores, "CRUNA", line["precision"], line["n"][0]]
+        ratio = explicit / line["million_updates_per_second"]
+        longer[cores].append(100 * (ratio - 1))
+    many, single_core = longer["192 cores"], longer["1 core"]
+    assert (
+        f"takes {min(many):.0f} to {max(many):.0f} % longer on 192 cores and "
+        f"{min(single_core):.0f} to {max(single_core):.0f} % longer on one core"
+    ) in text
 
     (commit,) = {line["commit"] for line in lines if line["code"] == "crunja"}
     (jax_version,) = {line["jax"] for line in lines if line["code"] == "crunja"}

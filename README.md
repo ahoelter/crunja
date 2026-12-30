@@ -91,11 +91,11 @@ it is only the largest one tested.
   times at 384³. At 576³ and 768³ they differ by less than a factor of 1.3, and at 1152³
   crunja is 1.2 times (single precision) and 1.4 times (double precision) as fast. On one
   core crunja is 4 to 8 times as fast.
-- **Different work in the filter:** CRUNA is designed for implicit schemes, which crunja
-  does not provide yet. Both codes compute the same result here, but CRUNA solves the
-  equation system of the implicit filter also for the explicit one, and crunja leaves it
-  out. The time for this alone was not measured; all that follows the time stepper, mainly
-  the filter, takes 28 to 56 % of a step of CRUNA.
+- **Different design:** CRUNA is designed for implicit schemes, which crunja does not
+  provide yet. For every derivative and filter it rearranges the data into complete grid
+  lines, and its filter solves an equation system also in the explicit case measured here.
+  With its implicit sixth-order derivative, which is more accurate on the same grid, a
+  step of CRUNA takes 5 to 41 % longer on 192 cores and 55 to 82 % longer on one core.
 
 Measured on 2026-12-30 with crunja at commit `8ee9732` and JAX 0.12.1. The
 [result files](https://github.com/ahoelter/crunja/tree/main/benchmarks/results) hold every
