@@ -87,6 +87,10 @@ far are also in CRUNA; the page
 [References](https://crunja.readthedocs.io/en/latest/references.html) lists them with
 their sources and the matching files of CRUNA.
 
+An automated test (`tests/test_cruna_comparison.py`) compares a run with a CRUNA solution
+of the same case, a Gaussian pulse in a periodic box: pressure and velocity agree to
+rounding error, in single and in double precision.
+
 ## License
 
 crunja is distributed under the
