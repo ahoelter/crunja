@@ -107,7 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   condition of its own through its case folder. Own cases go next to them, as
   `usr/<name>/<case>`; git ignores every folder in `usr/` except `usr/example/`.
 - Timing: `benchmarks/gauss_pulse_timing.py` times the time loop on the available
-  device, without the time to compile.
+  device, without the time to compile; it repeats the timed run and can append the result
+  to a file, with the versions, the commit and the date.
 - Summary of a run: before the first step `crunja.run` logs what it computes, one line
   per section of the settings stored with the run, with every block and every option it
   used; `crunja.describe` returns it as text, and `crunja run` adds the date, the host

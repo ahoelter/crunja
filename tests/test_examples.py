@@ -1,5 +1,7 @@
 """The examples in ``usr/example`` and the timing script in ``benchmarks``."""
 
+import datetime
+import json
 import os
 import shutil
 import subprocess
@@ -7,6 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+import jax
 import numpy as np
 import pytest
 
@@ -222,6 +225,105 @@ def test_timing_script(tmp_path):
     for word in ("device:", "precision: single", "grid: 16 x 16 x 16", "steps: 3"):
         assert word in out
     assert "million grid-point updates per second" in out
+
+
+def timing_line(tmp_path):
+    """Run the timing script on a small grid; return the line it writes."""
+    script = REPOSITORY / "benchmarks" / "gauss_pulse_timing.py"
+    output = tmp_path / "results.jsonl"
+    options = ["--n", "16", "--steps", "1", "--repeats", "1", "--output", str(output)]
+    subprocess.run(
+        [sys.executable, str(script), *options], cwd=tmp_path, check=True, timeout=600
+    )
+    return json.loads(output.read_text())
+
+
+def test_timing_script_appends_its_result_to_a_file(tmp_path):
+    script = REPOSITORY / "benchmarks" / "gauss_pulse_timing.py"
+    output = tmp_path / "results.jsonl"
+    runs = (
+        ["--steps", "3", "--label", "one core"],
+        ["--steps", "2", "--repeats", "2"],
+    )
+    for options in runs:
+        done = subprocess.run(
+            [sys.executable, str(script), "--n", "16", "--output", str(output)]
+            + options,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        assert done.returncode == 0, done.stderr
+    first, second = (json.loads(line) for line in output.read_text().splitlines())
+    assert first["code"] == "crunja"
+    assert first["version"] == crunja.__version__
+    assert first["jax"] == jax.__version__
+    assert (first["label"], second["label"]) == ("one core", None)
+    assert first["precision"] == "single"
+    assert first["n"] == [16, 16, 16]
+    assert (first["steps"], second["steps"]) == (3, 2)
+    # All repeats are kept, three by default, and the fastest one counts.
+    assert (len(first["seconds"]), len(second["seconds"])) == (3, 2)
+    updates = 16**3 * 3 / min(first["seconds"]) / 1e6
+    assert first["million_updates_per_second"] == pytest.approx(updates)
+    assert first["cpu_threads"] >= 1
+    datetime.date.fromisoformat(first["date"])
+    # Only a GPU counts its memory.
+    assert (first["peak_memory_bytes"] is None) == (first["platform"] == "cpu")
+
+
+@pytest.mark.skipif(
+    not (REPOSITORY / ".git").exists() or shutil.which("git") is None,
+    reason="needs the git repository",
+)
+def test_timing_script_names_the_commit(tmp_path):
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPOSITORY, capture_output=True, text=True
+    )
+    line = timing_line(tmp_path)
+    assert line["commit"].removesuffix("-dirty") == head.stdout.strip()
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "sched_setaffinity"), reason="needs a limit on the CPU threads"
+)
+def test_timing_script_counts_the_threads_it_may_use(tmp_path):
+    allowed = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, {min(allowed)})  # the script inherits it
+    try:
+        line = timing_line(tmp_path)
+    finally:
+        os.sched_setaffinity(0, allowed)
+    assert line["cpu_threads"] == 1
+
+
+def test_timing_script_refuses_a_missing_folder_before_it_measures(tmp_path):
+    script = REPOSITORY / "benchmarks" / "gauss_pulse_timing.py"
+    output = tmp_path / "missing" / "results.jsonl"
+    done = subprocess.run(
+        [sys.executable, str(script), "--n", "16", "--output", str(output)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert done.returncode != 0
+    assert "missing" in done.stderr
+    assert "seconds" not in done.stdout
+
+
+def test_timing_script_refuses_zero_repeats(tmp_path):
+    script = REPOSITORY / "benchmarks" / "gauss_pulse_timing.py"
+    done = subprocess.run(
+        [sys.executable, str(script), "--n", "16", "--repeats", "0"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert done.returncode == 2
+    assert "--repeats must be at least 1" in done.stderr
 
 
 def test_two_pulses_in_2d(tmp_path, blocks):
