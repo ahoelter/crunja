@@ -246,14 +246,14 @@ def test_summary_names_every_option_of_the_examples(example, tmp_path, monkeypat
     folder = shutil.copytree(EXAMPLES / example, tmp_path / example)
     settings = tomllib.loads((EXAMPLES / example / "settings.toml").read_text())
     if "case" in settings:
-        settings["case"]["folder"] = str(folder)
+        settings["case"]["directory"] = str(folder)
     sim = build(settings)
     lines, stored = described(sim), sim.settings.resolved
     assert set(stored) <= set(lines)
     if "case" in settings:
         assert lines["case"] == str(folder)
     # Shown in other words: the points, the box, the steps and the output folder.
-    reworded = {"name", "folder", "n", "x_min", "x_max", "steps", "every"}
+    reworded = {"name", "n", "x_min", "x_max", "steps", "every"}
     reworded |= {"format", "directory"}
     for section, table in stored.items():
         for key in set(table) - reworded:

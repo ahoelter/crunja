@@ -173,7 +173,7 @@ The initial state and the state after the last step are always stored.
 
 | Key | Meaning | Default |
 |---|---|---|
-| `directory` | folder of the results | `"output"` |
+| `directory` | folder of the results; a relative path starts in the folder where the run is started | `"output"` |
 | `snapshot_every` | steps between two snapshots | `steps` |
 | `fields` | names of the fields to store, such as `["pressure"]` | all fields |
 | `overwrite` | whether the results of an earlier run may be replaced | `true` |
@@ -186,7 +186,7 @@ Only for a run with building blocks of your own, see below.
 
 | Key | Meaning | Default |
 |---|---|---|
-| `folder` | absolute path of the folder with their Python files; `~` is the home folder | required |
+| `directory` | absolute path of the folder with their Python files; `~` is the home folder | required |
 
 The results hold the complete settings with all defaults, so a run can be repeated from
 them:
@@ -213,7 +213,7 @@ Save it in a folder of its own and name the folder and the block in the settings
 
 ```toml
 [case]
-folder = "~/my_cases/two_pulses"
+directory = "~/my_cases/two_pulses"
 
 [initial_condition]
 name = "two_pulses"
