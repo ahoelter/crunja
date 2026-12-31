@@ -1,4 +1,4 @@
-"""Finite-difference time-domain framework with gradient-based optimization.
+"""Differentiable finite-difference time-domain framework, written with JAX.
 
 crunja is a Python/JAX version of the Fortran toolkit CRUNA. Remarks such as "as
 CRUNA's ``main/computation_direct.f90``" compare the two codes; they are not needed to
@@ -34,4 +34,4 @@ __all__ = [
     "run",
 ]
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0rc1"

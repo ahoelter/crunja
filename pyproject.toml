@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "crunja"
 dynamic = ["version"]
-description = "Finite-difference time-domain framework with gradient-based optimization for acoustics and fluid dynamics"
+description = "Differentiable finite-difference time-domain framework for acoustics and fluid dynamics, written with JAX"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -48,6 +48,19 @@ conflicts = [[{ extra = "cuda12" }, { extra = "cuda13" }]]
 
 [tool.hatch.version]
 path = "src/crunja/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+# Only these, so that a file that merely lies in a clone never gets into a release.
+include = [
+    "/src",
+    "/tests",
+    "/docs",
+    "/usr/example",
+    "/benchmarks",
+    "/AGENTS.md",
+    "/CHANGELOG.md",
+    "/uv.lock",
+]
 
 [tool.ruff]
 line-length = 88

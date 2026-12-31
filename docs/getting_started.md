@@ -2,18 +2,18 @@
 
 ## Installation
 
-crunja needs Python 3.12 or newer. Until the first release on PyPI, install it from the
-repository, best in a virtual environment:
+crunja needs Python 3.12 or newer and is tested on Linux only. Install it from PyPI, best
+in a virtual environment:
 
 ```bash
-pip install "crunja[plot] @ git+https://github.com/ahoelter/crunja"
+pip install "crunja[plot]"
 ```
 
 `plot` adds matplotlib, which only the plots need. This installs JAX for CPUs. For an
 NVIDIA GPU, add the extra that fits the CUDA version of the driver, `cuda12` or `cuda13`:
 
 ```bash
-pip install "crunja[plot,cuda12] @ git+https://github.com/ahoelter/crunja"
+pip install "crunja[plot,cuda12]"
 ```
 
 JAX then uses the GPU by itself; the start of a run shows the device.
@@ -52,7 +52,8 @@ import logging
 import crunja
 
 # Show the progress of the run, as the command does.
-logging.basicConfig(level=logging.INFO, format="%(message)s")
+logging.basicConfig(format="%(message)s")
+logging.getLogger("crunja").setLevel(logging.INFO)
 
 folder = crunja.run("settings.toml")
 data = crunja.read(folder)
@@ -146,6 +147,7 @@ Leave the section out for a run without a filter.
 | Key | Meaning | Default |
 |---|---|---|
 | `name` | `explicit_central_o2`, or the same with `o4`, `o6`, `o8` or `o10` | required |
+| `alpha` | parameter of the filter; only 0, the explicit filter, is available so far | 0 |
 | `every` | steps between two applications, one number or one per direction; 0 turns the filter off | 1 |
 
 ### `[time]`
@@ -201,7 +203,7 @@ The equations, the derivative, the filter, the time stepper, the initial conditi
 edge layer and the output format are building blocks, which the settings select by name.
 {py:func}`crunja.register` adds one of your own, without a change of crunja. Most blocks
 are plain functions; {py:mod}`crunja.registry` describes what a block of each kind takes
-and returns.
+and returns. This may still change before version 1.0.
 
 This initial condition puts two pulses into the box:
 

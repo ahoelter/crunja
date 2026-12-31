@@ -24,11 +24,10 @@ The documentation is at [crunja.readthedocs.io](https://crunja.readthedocs.io).
 
 ## Installation
 
-crunja needs Python 3.12 or newer. Until the first release on PyPI, install it from this
-repository, best in a virtual environment:
+crunja needs Python 3.12 or newer. Install it from PyPI, best in a virtual environment:
 
 ```bash
-pip install "crunja[plot] @ git+https://github.com/ahoelter/crunja"
+pip install "crunja[plot]"
 ```
 
 This installs JAX for CPUs. The documentation shows the
@@ -90,6 +89,9 @@ their sources and the matching files of CRUNA.
 An automated test (`tests/test_cruna_comparison.py`) compares a run with a CRUNA solution
 of the same case, a Gaussian pulse in a periodic box: pressure and velocity agree to
 rounding error, in single and in double precision.
+
+Parts of crunja are derived from CRUNA (Copyright (c) 2024, cruna-toolkit, BSD 3-Clause
+License).
 
 ## Performance
 
