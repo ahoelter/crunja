@@ -31,6 +31,7 @@ __all__ = [
     "NotFiniteError",
     "OutputExistsError",
     "OutputReplacedError",
+    "OutputWriteError",
     "Simulation",
     "Step",
     "advance",
@@ -57,6 +58,10 @@ class OutputExistsError(FileExistsError):
 
 class OutputReplacedError(RuntimeError):
     """Raised when a run stops because its output file is no longer the one it made."""
+
+
+class OutputWriteError(OSError):
+    """Raised when a run stops because a snapshot cannot be written."""
 
 
 # --- advance --------------------------------------------------------------------------
@@ -228,7 +233,11 @@ def _start_output(
             if not file.exists():
                 create(folder)  # refuses a file that has been made since the line above
                 own = os.open(file, os.O_RDONLY)
-                output.append(folder, state, 0.0, 0)
+                try:
+                    output.append(folder, state, 0.0, 0)
+                except BaseException:
+                    file.unlink(missing_ok=True)  # an empty file would block a new run
+                    raise
                 return own
             if not sim.settings.io.overwrite:  # it was made while this run was compiled
                 raise _output_exists(file)
@@ -371,6 +380,10 @@ def run(
         A ``RuntimeError``: if the output file was replaced, for example by a second run
         in the same folder, or removed while the run was going. The new file is left as
         it is.
+    OutputWriteError
+        An ``OSError``: if a snapshot after the first cannot be written, for example
+        because the disk is full. The snapshots up to then are kept, unless a storage
+        quota ends the writing halfway: HDF5 may not open the file then.
     NotFiniteError
         A ``FloatingPointError``: if a field has a value that is NaN or infinite. The
         fields are checked every ``io.progress_every`` steps and before each snapshot is
@@ -471,7 +484,15 @@ def run(
             _check_own(own, folder / output.file_name, done)
             # Write the snapshot if one is due after this stretch.
             if snapshot:
-                output.append(folder, state, done * sim.dt, done)
+                try:
+                    output.append(folder, state, done * sim.dt, done)
+                except OSError as err:
+                    reason = " ".join(str(err).split())  # HDF5 writes several lines
+                    raise OutputWriteError(
+                        f"cannot write the snapshot of step {done} to {str(folder)!r}: "
+                        f"{reason}; the last complete snapshot is that of step "
+                        f"{last_snapshot}"
+                    ) from err
                 last_snapshot = done
             # Progress line: the time per step of this stretch, and the time left.
             elapsed = time.perf_counter() - start

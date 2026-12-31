@@ -407,3 +407,22 @@ def test_replaced_output_gives_one_line_and_exit_code_1(settings, monkeypatch, c
     assert main(["run", "settings.toml"]) == 1
     err = capsys.readouterr().err
     assert err.startswith("error: ") and "removed" in err and err.count("\n") == 1
+
+
+def test_full_disk_gives_one_line_and_exit_code_1(settings, monkeypatch, capsys):
+    from crunja.io import hdf5
+
+    def append(run_dir, state, t, n):
+        if n == 2:
+            monkeypatch.setattr(
+                shutil, "disk_usage", lambda path: SimpleNamespace(free=0)
+            )
+        hdf5.append(run_dir, state, t, n)
+
+    fmt = hdf5.HDF5._replace(append=append)
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", fmt)
+    assert main(["run", "settings.toml"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: ") and "free disk space" in err
+    assert err.count("\n") == 1
+    assert crunja.read("out").step.tolist() == [0]

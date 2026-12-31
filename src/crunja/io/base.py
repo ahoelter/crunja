@@ -74,7 +74,9 @@ class OutputFormat(NamedTuple):
         raises ``FileExistsError`` if the file exists.
     append : callable
         ``append(run_dir, state, t, step)`` adds the snapshot of ``state`` at time
-        ``t`` after time step ``step``.
+        ``t`` after time step ``step``. It raises an ``OSError`` if it cannot write,
+        and leaves the snapshots written before readable where it can;
+        :func:`crunja.run` then stops with a message.
     read : callable
         ``read(run_dir, *, fields=None, snapshots=None)`` returns a
         :class:`RunData`, as :func:`read` describes.

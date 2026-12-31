@@ -637,6 +637,31 @@ def test_run_stops_when_its_output_was_removed(case, monkeypatch):
     assert not file.exists()
 
 
+def test_first_snapshot_without_space_leaves_no_file(case, monkeypatch):
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=0))
+    with pytest.raises(SettingsError, match=r"^io\.directory: .*free disk space"):
+        run(case)
+    assert list(Path(case["io"]["directory"]).iterdir()) == []
+
+
+def test_run_stops_when_a_snapshot_cannot_be_written(case, monkeypatch):
+    def append(run_dir, state, t, n):
+        if n == 8:
+            raise OSError("not enough\nfree disk space")
+        crunja.io.hdf5.append(run_dir, state, t, n)
+
+    full = crunja.io.hdf5.HDF5._replace(append=append)
+    monkeypatch.setitem(registry._REGISTRY["io"], "hdf5", full)
+    with pytest.raises(
+        simulation.OutputWriteError,
+        match=r"snapshot of step 8 .*not enough free disk space.* step 4$",
+    ) as error:
+        run(case)
+    folder = case["io"]["directory"]
+    assert repr(folder) in str(error.value)
+    assert crunja.read(folder).step.tolist() == [0, 4]
+
+
 def test_output_can_be_read_during_a_run(case, monkeypatch):
     folder = Path(case["io"]["directory"])
     seen = []

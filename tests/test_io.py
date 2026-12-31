@@ -1,8 +1,10 @@
 import dataclasses
 import json
 import math
+import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import h5py
 import jax.numpy as jnp
@@ -101,7 +103,7 @@ def test_file_describes_itself(minimal_settings, tmp_path):
     with h5py.File(tmp_path / FILE_NAME, "r") as f:
         assert f.attrs["format_version"] == 1
         assert f.attrs["crunja_version"] == crunja.__version__
-        assert f.attrs["dt"] == RUN_INFO["dt"] and f.attrs["cfl"] == RUN_INFO["cfl"]
+        assert dict(f["run_info"].attrs) == RUN_INFO
         assert json.loads(f.attrs["settings_json"])["geometry"]["n"] == [4, 5, 6]
         assert f["fields/pressure"].attrs["unit"] == "Pa"
         assert list(f["fields/velocity_1"].attrs["position"]) == [0.5, 0.0, 0.0]
@@ -129,6 +131,21 @@ def test_large_snapshots_are_split_into_chunks(n, dtype, chunk):
     # HDF5 1.x has no chunks of 4 GiB or more.
     assert hdf5._chunk_shape(n, np.dtype(dtype)) == chunk
     assert math.prod(chunk) * np.dtype(dtype).itemsize <= 2**30
+
+
+def test_attributes_a_later_version_adds_do_not_matter(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+    with h5py.File(tmp_path / FILE_NAME, "r+") as f:
+        f.attrs["device"] = "gpu"
+    assert io.read(tmp_path).run_info == RUN_INFO
+
+
+def test_time_has_a_unit(minimal_settings, tmp_path):
+    settings, grid = setup(minimal_settings)
+    HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    with h5py.File(tmp_path / FILE_NAME, "r") as f:
+        assert f["time"].attrs["unit"] == "s"
 
 
 def test_file_for_a_large_grid(minimal_settings, tmp_path):
@@ -250,6 +267,70 @@ def test_append_to_a_missing_file(tmp_path, minimal_settings):
     _, grid = setup(minimal_settings)
     with pytest.raises(FileNotFoundError, match="snapshots.h5"):
         HDF5.append(tmp_path, random_state(grid, 0), 0.0, 0)
+
+
+@pytest.fixture
+def free_space(monkeypatch, tmp_path):
+    """Return a function that sets the free space of the disk, in bytes."""
+
+    def set_free(free):
+        def disk_usage(path):
+            assert path == tmp_path  # the disk of the run folder
+            return SimpleNamespace(free=free)
+
+        monkeypatch.setattr(shutil, "disk_usage", disk_usage)
+
+    return set_free
+
+
+def test_snapshot_without_space_leaves_the_file_as_it_was(
+    minimal_settings, tmp_path, free_space, precision
+):
+    settings, grid = setup(minimal_settings, precision)
+    write(tmp_path, settings, grid)
+    before = (tmp_path / FILE_NAME).read_bytes()
+    # Four fields of 4 x 5 x 6 values, and a margin for the rest of the file.
+    value = {"single": 4, "double": 8}[precision]  # bytes
+    needed = 4 * 4 * 5 * 6 * value + hdf5._EXTRA_BYTES
+    free_space(needed - 1)
+    with pytest.raises(OSError, match="not enough free disk space"):
+        HDF5.append(tmp_path, random_state(grid, 3), 1.0, 60)
+    assert (tmp_path / FILE_NAME).read_bytes() == before
+    free_space(needed)
+    HDF5.append(tmp_path, random_state(grid, 3), 1.0, 60)
+    assert io.read(tmp_path).step.tolist() == [0, 20, 40, 60]
+
+
+def test_space_is_needed_for_whole_chunks(
+    minimal_settings, tmp_path, monkeypatch, free_space
+):
+    # 5 layers in chunks of 2: HDF5 stores 6 layers.
+    monkeypatch.setattr(hdf5, "_chunk_shape", lambda n, dtype: (4, 2, 6))
+    settings, grid = setup(minimal_settings, fields=["pressure"])
+    HDF5.create(tmp_path, settings, grid, FIELDS, RUN_INFO)
+    free_space(4 * 6 * 6 * 4 + hdf5._EXTRA_BYTES - 1)
+    with pytest.raises(OSError, match="not enough free disk space"):
+        HDF5.append(tmp_path, random_state(grid, 0), 0.0, 0)
+
+
+# h5py raises a plain RuntimeError if the disk is full; one of another kind, such as
+# those of JAX, does not come from the file.
+@pytest.mark.parametrize(
+    ("raised", "expected"),
+    [(RuntimeError, OSError), (NotImplementedError, NotImplementedError)],
+)
+def test_failed_flush_is_an_os_error(
+    minimal_settings, tmp_path, monkeypatch, raised, expected
+):
+    settings, grid = setup(minimal_settings)
+    write(tmp_path, settings, grid)
+
+    def flush(self):
+        raise raised("Unable to synchronously flush file")
+
+    monkeypatch.setattr(h5py.File, "flush", flush)
+    with pytest.raises(expected, match="flush file"):
+        HDF5.append(tmp_path, random_state(grid, 3), 1.0, 60)
 
 
 # --- what is read ---------------------------------------------------------------------
