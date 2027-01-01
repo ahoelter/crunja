@@ -1,6 +1,8 @@
 cff-version: 1.2.0
 message: If you use crunja, please cite it as below.
-title: crunja
+title: >-
+  crunja: Differentiable finite-difference time-domain framework for acoustics and fluid
+  dynamics
 abstract: >-
   Differentiable finite-difference time-domain framework for acoustics and fluid
   dynamics, written with JAX
