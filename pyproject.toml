@@ -59,6 +59,7 @@ include = [
     "/benchmarks",
     "/AGENTS.md",
     "/CHANGELOG.md",
+    "/CITATION.cff",
     "/uv.lock",
 ]
 

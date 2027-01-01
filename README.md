@@ -36,12 +36,12 @@ This installs JAX for CPUs. The documentation shows the
 ## Example
 
 A Gaussian pressure pulse in a periodic box of 1 m, described by a
-[settings file](https://github.com/ahoelter/crunja/blob/main/usr/example/gauss_pulse_periodic/settings.toml):
+[settings file](https://github.com/ahoelter/crunja/blob/v0.1.0/usr/example/gauss_pulse_periodic/settings.toml):
 
 ```bash
 mkdir pulse
 cd pulse
-curl -O https://raw.githubusercontent.com/ahoelter/crunja/main/usr/example/gauss_pulse_periodic/settings.toml
+curl -O https://raw.githubusercontent.com/ahoelter/crunja/v0.1.0/usr/example/gauss_pulse_periodic/settings.toml
 crunja run
 crunja plot_slice output
 ```
