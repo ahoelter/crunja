@@ -8,6 +8,7 @@ type: software
 authors:
   - family-names: Hölter
     given-names: Arne B.
+    orcid: https://orcid.org/0009-0000-8322-8948
 version: 0.1.0
 date-released: 2027-01-01
 license: BSD-3-Clause
