@@ -7,6 +7,8 @@
 
 # crunja
 
+[![PyPI](https://img.shields.io/pypi/v/crunja)](https://pypi.org/project/crunja/)
+
 crunja is a finite-difference time-domain framework for acoustics and fluid dynamics,
 written in Python with [JAX](https://docs.jax.dev). The same code runs on CPUs and GPUs,
 and JAX can differentiate a whole simulation, which is the basis for gradient-based
@@ -138,6 +140,13 @@ it is only the largest one tested.
 Measured on 2026-12-30 with crunja at commit `8ee9732` and JAX 0.12.1. The
 [result files](https://github.com/ahoelter/crunja/tree/main/benchmarks/results) hold every
 run and describe how they were made.
+
+## Citation
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25867006.svg)](https://doi.org/10.5281/zenodo.25867006)
+
+This DOI stands for all versions of crunja. If you publish results, please cite the
+version you used: Zenodo lists the DOI of each one.
 
 ## License
 

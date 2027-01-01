@@ -4,6 +4,7 @@ import math
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import h5py
@@ -413,6 +414,32 @@ def test_incomplete_last_snapshot_is_left_out(minimal_settings, tmp_path, grown)
     for name in NAMES:
         assert data.fields[name].shape[0] == 3
         np.testing.assert_array_equal(data.fields[name][2], states[0][name])
+
+
+def test_output_of_version_0_1_0_is_read():
+    # Written by the release on PyPI; this file is never replaced. Four steps of a
+    # Gaussian pulse of 10 Pa on 12 x 10 x 8 points, a snapshot every two steps.
+    data = io.read(Path(__file__).parent / "data" / "output_0.1.0")
+    assert data.version == "0.1.0"
+    assert data.settings["initial_condition"]["amplitude"] == 10.0
+    dt = 0.00014566691602405424
+    assert data.run_info == {"dt": dt, "cfl": 0.5}
+    assert data.step.tolist() == [0, 2, 4]
+    assert data.time.tolist() == [0.0, 2 * dt, 4 * dt]
+    assert [x.shape for x in (data.x1, data.x2, data.x3)] == [(12,), (10,), (8,)]
+    assert data.x1[1] == np.float32(0.1)
+    assert list(data.fields) == NAMES
+    assert all(field.shape == (3, 12, 10, 8) for field in data.fields.values())
+    assert data.fields["pressure"].dtype == np.float32
+    assert data.fields["pressure"][:, 4, 5, 3].tolist() == [
+        0.06737946718931198,
+        0.34662365913391113,
+        0.07057417929172516,
+    ]
+    assert data.fields["velocity_1"][2, 4, 5, 3] == np.float32(-0.0005081458948552608)
+    assert data.field_specs["pressure"] == FieldSpec(
+        "pressure", (0.0, 0.0, 0.0), "Pa", "p'"
+    )
 
 
 def test_newer_format_version_is_refused(minimal_settings, tmp_path):
