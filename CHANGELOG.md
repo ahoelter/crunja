@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version, the time step and the CFL number); `settings.io.fields` selects the fields
   written. The file is complete after every snapshot and is used without HDF5 file
   locking, so a program that holds it open for reading cannot stop a run.
+  If the disk has no room for the next snapshot, the run stops with a message and the
+  file stays readable.
   Snapshots above 1 GiB are stored in several chunks, so that HDF5 1.x can write and
   read them too.
   `crunja.read` reads the output of a run folder back, only the requested fields and
@@ -84,7 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the output folder. Without a file name it takes `settings.toml` in the current folder.
   Wrong settings give one error line and exit code 2, a run that stops gives one error
   line and exit code 1.
-- Case folder: `case.folder` in the settings names a folder by its absolute path. Its
+- Case folder: `case.directory` in the settings names a folder by its absolute path. Its
   Python files are run before a run is built, so a settings file can name the blocks
   registered there, also with `crunja run`. A script in this folder needs the line
   `if __name__ == "__main__":`, otherwise every run executes it.

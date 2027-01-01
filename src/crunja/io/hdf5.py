@@ -2,15 +2,19 @@
 
 Layout of the file (format version 1):
 
-- attributes ``crunja_version``, ``format_version``, ``settings_json`` (the resolved
-  settings as JSON) and one attribute per entry of the run information, such as ``dt``
-  and ``cfl``;
+- attributes ``crunja_version``, ``format_version`` and ``settings_json`` (the resolved
+  settings as JSON);
+- ``run_info``: a group with one attribute per entry of the run information, a number
+  each, such as ``dt`` and ``cfl``;
 - ``grid/x1``, ``grid/x2``, ``grid/x3``: coordinates of the grid points in the
   run's precision, unit ``m``;
-- ``time`` (float64) and ``step`` (int64): one entry per snapshot;
+- ``time`` (float64, unit ``s``) and ``step`` (int64): one entry per snapshot;
 - ``fields/<name>``: shape ``(n_snapshots, n1, n2, n3)`` in the run's precision,
   growing along the first axis, with the attributes ``unit``, ``position`` and
   ``symbol`` of the field.
+
+The time of a snapshot is written last. A snapshot whose time is missing or NaN, or
+that is missing in ``step`` or a field, was not finished and does not count.
 
 A snapshot of a field is one chunk of the dataset, or several if it is larger than
 1 GiB: HDF5 1.x neither writes nor reads chunks of 4 GiB or more. Chunks are pieces
@@ -32,6 +36,7 @@ import contextlib
 import json
 import math
 import os
+import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -59,11 +64,12 @@ FILE_NAME = "snapshots.h5"
 FORMAT_VERSION = 1
 """Version of the layout; a reader refuses files of a newer version."""
 
-# Attributes of the file that are not run information.
-_FIXED_ATTRIBUTES = ("crunja_version", "format_version", "settings_json")
-
 # Largest chunk of a field; HDF5 1.x needs less than 4 GiB.
 _MAX_CHUNK_BYTES = 2**30
+
+# Free space an append needs besides the fields: for the time, the step and the index
+# of the chunks, with a margin.
+_EXTRA_BYTES = 2**20
 
 
 # --- the file -------------------------------------------------------------------------
@@ -129,7 +135,7 @@ def create(
         The fields of the equations.
     run_info : Mapping[str, float]
         Numbers about the run that the settings do not hold, such as ``dt`` and
-        ``cfl``; each becomes an attribute of the file.
+        ``cfl``; each becomes an attribute of the group ``run_info``.
 
     Raises
     ------
@@ -148,15 +154,16 @@ def create(
         f.attrs["crunja_version"] = crunja.__version__
         f.attrs["format_version"] = FORMAT_VERSION
         f.attrs["settings_json"] = json.dumps(settings.resolved)
+        info = f.create_group("run_info")
         for name, value in run_info.items():
-            f.attrs[name] = value
+            info.attrs[name] = value
         for axis, x in zip(AXES, coordinates(grid), strict=True):
             f.create_dataset(f"grid/{axis}", data=np.asarray(x)).attrs["unit"] = "m"
         # The time is written last in an append; an entry that still holds the fill
         # value NaN belongs to a snapshot that was not finished.
         f.create_dataset(
             "time", (0,), np.float64, maxshape=(None,), chunks=True, fillvalue=np.nan
-        )
+        ).attrs["unit"] = "s"
         f.create_dataset("step", (0,), np.int64, maxshape=(None,), chunks=True)
         for name in selected:
             # Grows by one snapshot per append; no chunk holds more than one snapshot,
@@ -192,10 +199,28 @@ def _complete(f: h5py.File, names: Sequence[str]) -> int:
     return n
 
 
+def _check_space(path: Path, datasets: Mapping[str, h5py.Dataset]) -> None:
+    """Raise an OSError if the disk has no room for one more snapshot."""
+    needed = _EXTRA_BYTES
+    for dataset in datasets.values():
+        # HDF5 stores whole chunks, also at the end of an axis.
+        axes = zip(dataset.shape[1:], dataset.chunks[1:], strict=True)
+        stored = math.prod(math.ceil(n / chunk) * chunk for n, chunk in axes)
+        needed += stored * dataset.dtype.itemsize
+    free = shutil.disk_usage(path.parent).free
+    if free < needed:
+        raise OSError(
+            f"not enough free disk space: the snapshot needs {needed / 1e9:.3g} GB, "
+            f"{free / 1e9:.3g} GB are free"
+        )
+
+
 def append(run_dir: str | os.PathLike[str], state: State, t: float, step: int) -> None:
     """Add one snapshot to ``snapshots.h5``.
 
-    The file is opened and closed again, so it is complete after every snapshot.
+    The file is opened and closed again, so it is complete after every snapshot. If the
+    disk has no room for the snapshot, the file is left as it is. A storage quota is not
+    seen before writing: if it is reached, HDF5 may leave a file it cannot open again.
 
     Parameters
     ----------
@@ -215,24 +240,34 @@ def append(run_dir: str | os.PathLike[str], state: State, t: float, step: int) -
     FileNotFoundError
         If the file does not exist.
     OSError
-        If the file is open in this process with file locking.
+        If the disk has no room for the snapshot, if writing fails, or if the file is
+        open in this process with file locking.
     """
     path = Path(run_dir) / FILE_NAME
-    with _open(path, "r+") as f:
-        group = f["fields"]
-        n = _complete(f, list(group))
-        # Grow every dataset to n + 1 and write entry n: the fields and the step,
-        # then, once they are written out, the time, which completes the snapshot. An
-        # append that did not finish leaves datasets of unequal length or a time of
-        # NaN; _complete leaves such a snapshot out, and this append writes over it.
-        for name, dataset in group.items():
-            dataset.resize(n + 1, axis=0)
-            dataset[n] = np.asarray(state[name])
-        f["step"].resize(n + 1, axis=0)
-        f["step"][n] = step
-        f.flush()
-        f["time"].resize(n + 1, axis=0)
-        f["time"][n] = t
+    try:
+        with _open(path, "r+") as f:
+            group = f["fields"]
+            _check_space(path, group)
+            n = _complete(f, list(group))
+            # Grow every dataset to n + 1 and write entry n: the fields and the step,
+            # then, once they are written out, the time, which completes the snapshot.
+            # An append that did not finish leaves datasets of unequal length or a time
+            # of NaN; _complete leaves such a snapshot out, and this append writes over
+            # it.
+            for name, dataset in group.items():
+                dataset.resize(n + 1, axis=0)
+                dataset[n] = np.asarray(state[name])
+            f["step"].resize(n + 1, axis=0)
+            f["step"][n] = step
+            f.flush()
+            f["time"].resize(n + 1, axis=0)
+            f["time"][n] = t
+    except RuntimeError as err:
+        # h5py raises a plain RuntimeError if flushing or closing the file fails; its
+        # subclasses, such as the errors of JAX, do not come from the file.
+        if type(err) is not RuntimeError:
+            raise
+        raise OSError(str(err)) from err
 
 
 # --- read -----------------------------------------------------------------------------
@@ -346,11 +381,7 @@ def read(
         return RunData(
             settings=json.loads(f.attrs["settings_json"]),
             version=str(f.attrs["crunja_version"]),
-            run_info={
-                key: float(value)
-                for key, value in f.attrs.items()
-                if key not in _FIXED_ATTRIBUTES
-            },
+            run_info={key: float(value) for key, value in f["run_info"].attrs.items()},
             x1=x1,
             x2=x2,
             x3=x3,

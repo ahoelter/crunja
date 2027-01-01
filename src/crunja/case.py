@@ -3,7 +3,7 @@
 The settings name the folder by an absolute path, ``~`` for the home folder allowed::
 
     [case]
-    folder = "~/crunja/usr/hoelter/gauss_test"
+    directory = "~/my_cases/gauss_test"
 
 :func:`crunja.build` runs every Python file of this folder before it looks up the
 blocks, so a block registered there with :func:`crunja.register` can be named in the
@@ -49,19 +49,19 @@ def _python_files(folder: str) -> tuple[Path, list[Path]]:
     path = Path(os.path.expanduser(folder))
     if not path.is_absolute():
         raise SettingsError(
-            f"case.folder: must be an absolute path or start with ~, not {folder!r}"
+            f"case.directory: must be an absolute path or start with ~, not {folder!r}"
         )
     if not path.is_dir():
-        raise SettingsError(f"case.folder: {folder!r} is not a folder")
+        raise SettingsError(f"case.directory: {folder!r} is not a folder")
     path = path.resolve()
     # Names that start with a dot belong to hidden files, such as those of editors.
     files = sorted(file for file in path.glob("[!.]*.py") if file.is_file())
     if not files:
-        raise SettingsError(f"case.folder: {folder!r} has no Python files")
+        raise SettingsError(f"case.directory: {folder!r} has no Python files")
     for file in files:
         if "." in file.stem:
             raise SettingsError(
-                f"case.folder: {file.name!r} cannot be loaded; use a name without a "
+                f"case.directory: {file.name!r} cannot be loaded; use a name without a "
                 "dot before .py"
             )
     return path, files

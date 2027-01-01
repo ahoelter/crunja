@@ -9,7 +9,7 @@
 [case]
 # The folder that holds pulse.py, as an absolute path. Change it to where this case
 # lies on your computer, also after copying or moving the case.
-folder = "~/crunja/usr/example/two_pulses_periodic"
+directory = "~/crunja/usr/example/two_pulses_periodic"
 
 [equations]
 name = "linear_acoustic_p_u"

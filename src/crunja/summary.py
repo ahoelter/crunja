@@ -96,7 +96,7 @@ def _line(sim: Simulation, section: str, stored: Any) -> str:
     table = dict(stored)  # what is written is taken out; the rest follows at the end
     parts = [_text(table.pop("name"))] if "name" in table else []
     if section == "case":
-        parts.append(_text(table.pop("folder")))
+        parts.append(_text(table.pop("directory")))
     elif section == "equations":
         # Collocated: all fields share the same points of the grid cell.
         collocated = len({field.position for field in sim.fields}) == 1

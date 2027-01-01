@@ -34,6 +34,7 @@ from crunja.simulation import (
     NotFiniteError,
     OutputExistsError,
     OutputReplacedError,
+    OutputWriteError,
     run,
 )
 
@@ -99,7 +100,12 @@ def _run(file: str) -> int:
     except SettingsError as err:
         error(err)
         return 2
-    except (NotFiniteError, OutputExistsError, OutputReplacedError) as err:
+    except (
+        NotFiniteError,
+        OutputExistsError,
+        OutputReplacedError,
+        OutputWriteError,
+    ) as err:
         error(err)
         return 1
     return 0

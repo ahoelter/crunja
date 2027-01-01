@@ -242,7 +242,8 @@ class Settings:
     io : IOSettings
         The ``[io]`` section.
     case_folder : str or None
-        The key ``folder`` of ``[case]`` as written; None if there is no such section.
+        The key ``directory`` of ``[case]`` as written; None if there is no such
+        section.
     resolved : Mapping[str, Any]
         All of the above as a JSON-serializable mapping in the layout of the
         settings file, with the defaults of this module filled in; loading it
@@ -591,8 +592,8 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
 
     case_folder = None
     if "case" in data:
-        table = _Table(data, "case", ("folder",))
-        case_folder = _string(table.take("folder"), table.where("folder"))
+        table = _Table(data, "case", ("directory",))
+        case_folder = _string(table.take("directory"), table.where("directory"))
 
     equations = _block(data, "equations")
     initial_condition = _block(data, "initial_condition")
@@ -702,7 +703,7 @@ def load_settings(source: str | os.PathLike[str] | Mapping[str, Any]) -> Setting
         "io": _given(io),
     }
     if case_folder is not None:
-        resolved["case"] = {"folder": case_folder}
+        resolved["case"] = {"directory": case_folder}
     if filter_ is not None:
         resolved["filter"] = {
             "name": filter_.name,
