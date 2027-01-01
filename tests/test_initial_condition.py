@@ -201,7 +201,7 @@ def test_needs_a_pressure_field():
 
 def test_pulse_in_2d(precision):
     # n3 = 1: the pulse is a circle in x1, x2; the x3 entries of the center, the
-    # spacing and the box length play no part (MDR-0021).
+    # spacing and the box length play no part.
     dtype = apply_precision(precision)
     flat = grid_of((96, 96, 1), dtype)
     p = np.asarray(quiet(flat)["pressure"])

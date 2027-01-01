@@ -46,6 +46,7 @@ minutes; while you work, run single files, such as `uv run pytest tests/test_dif
   `x3`, never x, y and z. A direction with one grid point is not computed
   (`grid.active`), which gives 2D and 1D runs. The fields are named `pressure`,
   `velocity_1`, `velocity_2`, `velocity_3`. All values are in SI units.
+- **Output files:** a new version reads the output files of all versions on PyPI.
 - **Only what is needed:** every function, option and special case serves a run or a
   user of crunja; none is there only for a test.
 - **Order in a file of `src/`:** constants and types, then errors and data classes, then
