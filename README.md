@@ -121,8 +121,10 @@ it is only the largest one tested.
 - **Case:** linear acoustics, explicit central differences and filter of order 6,
   fourth-order Runge-Kutta method, filter after every step. Compiling and writing output
   are not included. The best of three runs counts.
-- **Many CPU cores:** crunja uses them only partly. On 192 cores it is 2 to 9 times as fast
-  as on one core, and the three runs differ by 6 to 45 %.
+- **GPU or CPU:** crunja is at its best on a GPU: on the same grid, one GPU is 18 to 76
+  times as fast as all 192 CPU cores. It uses many cores only partly: on 192 cores it is
+  2 to 9 times as fast as on one core, and the three runs differ by 6 to 45 %. A CPU is
+  enough for small cases, and for developing and testing a case before it runs on a GPU.
 - **Compared with CRUNA:** on 192 cores CRUNA is faster on small grids, 6 times at 96³
   and 1.5 times at 384³. At 576³ and 768³ they differ by less than a factor of 1.3, and at
   1152³ crunja is 1.2 times (single precision) and 1.4 times (double precision) as fast.

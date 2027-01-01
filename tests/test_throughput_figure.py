@@ -173,6 +173,25 @@ def test_readme_text_agrees_with_the_results():
     assert f"JAX {jax_version}." in text
 
 
+def test_readme_compares_gpus_and_cpu_on_the_same_grids():
+    text = " ".join((REPOSITORY / "README.md").read_text(encoding="utf-8").split())
+    speed = {
+        (line["label"], line["precision"], line["n"][0]): line[
+            "million_updates_per_second"
+        ]
+        for line in published()
+        if line["code"] == "crunja"
+    }
+    node = {key[1:]: v for key, v in speed.items() if key[0].endswith("192 cores")}
+    gpu = {key: v for key, v in speed.items() if key[0].startswith("NVIDIA")}
+    faster = [v / node[key[1:]] for key, v in gpu.items() if key[1:] in node]
+    assert len({key[0] for key in gpu}) == 2
+    assert (
+        f"on the same grid, one GPU is {min(faster):.0f} to {max(faster):.0f} times as "
+        "fast as all 192 CPU cores"
+    ) in text
+
+
 def table_cells(done, name):
     """Return the cells of the row that begins with the name."""
     assert done.returncode == 0, done.stderr
