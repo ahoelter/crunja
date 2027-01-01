@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: If you use crunja, please cite it as below.
+title: >-
+  crunja: Differentiable finite-difference time-domain framework for acoustics and fluid
+  dynamics
+abstract: >-
+  Differentiable finite-difference time-domain framework for acoustics and fluid
+  dynamics, written with JAX
+type: software
+authors:
+  - family-names: Hölter
+    given-names: Arne B.
+    orcid: https://orcid.org/0009-0000-8322-8948
+version: 0.1.0
+date-released: 2027-01-01
+license: BSD-3-Clause
+repository-code: https://github.com/ahoelter/crunja
+url: https://crunja.readthedocs.io
+keywords:
+  - acoustics
+  - automatic differentiation
+  - computational fluid dynamics
+  - finite differences
+  - JAX

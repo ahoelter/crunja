@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - 2027-01-01
 
 First release. crunja computes linear acoustics in a box that is periodic in every
 direction, on one CPU or GPU, and JAX can differentiate the time steps.
@@ -135,3 +135,5 @@ direction, on one CPU or GPU, and JAX can differentiate the time steps.
   file explained, the API reference from the docstrings, the sources of the implemented
   methods, and two flowcharts, of one run and of the optimization loop crunja is built
   for.
+
+[0.1.0]: https://github.com/ahoelter/crunja/releases/tag/v0.1.0

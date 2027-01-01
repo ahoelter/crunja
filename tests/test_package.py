@@ -1,6 +1,10 @@
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
+
+REPOSITORY = Path(__file__).parents[1]
 
 
 def test_version_is_a_string():
@@ -22,3 +26,12 @@ def test_import_does_not_enable_x64():
         check=True,
     )
     assert out.stdout.strip() == "False"
+
+
+def test_citation_names_the_newest_release_of_the_changelog():
+    changelog = (REPOSITORY / "CHANGELOG.md").read_text(encoding="utf-8")
+    citation = (REPOSITORY / "CITATION.cff").read_text(encoding="utf-8")
+    newest = re.search(r"^## \[(\d[^]]*)\] - (\S+)$", changelog, flags=re.M)
+    assert newest is not None
+    version, date = newest.groups()
+    assert f"\nversion: {version}\ndate-released: {date}\n" in citation
